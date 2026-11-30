@@ -1,0 +1,176 @@
+# Plano de auditoria e refatoração
+
+## Objetivo
+
+Reduzir o custo de manutenção sem mudar comportamento: quebrar god modules e
+funções gigantes em unidades com uma responsabilidade, cobrir o comportamento
+com testes de caracterização antes de mover código, e manter cada passo
+revisável e reversível.
+
+Não é uma reescrita. É uma sequência de extrações pequenas, com o app sempre
+verde (`pnpm check:all`, `cargo test`, browser quando o layout muda).
+
+## Diagnóstico (medições de 2026-11-30)
+
+| Métrica | Valor |
+| --- | --- |
+| TypeScript/TSX (cloc) | 298.635 linhas de código |
+| Rust | 46.834 linhas |
+| CSS | 5.002 linhas |
+| Funções TS/TSX com 80+ linhas | **756** |
+| Duplicação exata (jscpd, 20 linhas/120 tokens) | 30 clones, 975 linhas (0,29%) |
+| Cobertura global | 84,2% statements · 81,2% branches · 84,1% functions |
+| Testes | 589 arquivos / 4.763 testes |
+| Rust | 786 testes |
+
+A duplicação não é o problema. O problema é **concentração de responsabilidade**:
+poucas funções concentram milhares de linhas e centenas de ramos.
+
+### Top 20 funções por tamanho
+
+| Linhas | Ramos | Local | Função |
+| ---: | ---: | --- | --- |
+| 7.787 | 1.171 | `src/app/App.tsx:712-8498` | `Workspace` |
+| 1.627 | 195 | `src/app/shell/Sidebar.tsx:326-1952` | `SidebarComponent` |
+| 1.622 | 415 | `src/app/hooks/useSessionSubmission.ts:133-1754` | `useSessionSubmit` |
+| 1.253 | 171 | `src/features/sessions/ui/Composer.tsx:246-1498` | `Composer` |
+| 1.138 | 275 | `src/features/connections/ui/RemoteSession.tsx:186-1323` | `ConnectedRemoteSession` |
+| 975 | 163 | `src/features/sessions/ui/ModelPicker.tsx:192-1166` | `ModelPicker` |
+| 945 | 184 | `src/features/files/ui/FileTree.tsx:226-1170` | `FileTree` |
+| 899 | 164 | `src/features/sessions/ui/SessionCard.tsx:78-976` | `SessionCard` |
+| 889 | 225 | `src/features/terminal/arcade/pacmanArcade.ts:264-1152` | `createPacmanArcade` |
+| 824 | 138 | `src/features/workspace/ui/PaneTree.tsx:208-1031` | `PaneTreeComponent` |
+| 752 | 86 | `src/features/inbox/ui/InboxView.tsx:170-921` | `InboxView` |
+| 726 | 67 | `src/features/automations/ui/AutomationsView.tsx:645-1370` | `AutomationEditor` |
+| 698 | 182 | `src/features/sessions/ui/TranscriptTurn.tsx:98-795` | `TranscriptTurnContent` |
+| 646 | 132 | `src/app/shell/TitleBar.tsx:419-1064` | `TitleBarComponent` |
+| 646 | 70 | `src/features/connections/ui/ConnectionsSettings.tsx:31-676` | `ConnectionsSettings` |
+| 626 | 43 | `src/features/settings/ui/AppearancePage.tsx:487-1112` | `ChatBackgroundCard` |
+| 621 | 131 | `src/features/source-control/ui/GitChangesPanel.tsx:358-978` | `ChangedFiles` |
+| 617 | 127 | `src/features/source-control/ui/SidebarWorktreeSwitcher.tsx:64-680` | `SidebarWorktreeSwitcher` |
+| 599 | 98 | `src/features/sessions/ui/SessionBody.tsx:257-855` | `SessionBody` |
+| 590 | 84 | `src/features/notifications/ui/ResourcePressureNotice.tsx:58-647` | `ResourcePressureNotice` |
+
+### God modules Rust
+
+`azure_devops.rs` (1.698), `gitlab.rs` (1.396), `notes.rs` (1.379),
+`fs/github.rs` (1.369), `control.rs` (1.349), `checkpoint.rs` (1.336),
+`automations.rs` (1.323), `mcp.rs` (1.315), `discord_presence.rs` (1.290),
+`worktrees.rs` (1.221), `jira.rs` (1.221), `fs/files.rs` (1.133),
+`pty.rs` (1.051).
+
+### Cobertura dos hotspots
+
+`useSessionSubmission.ts` tem 36% de statements e 21% de funções; `child.ts`
+24%; `registry.ts` 35%. Esses arquivos não entram em refatoração estrutural
+antes de testes de caracterização.
+
+## Princípios
+
+1. **Comportamento primeiro.** Nenhuma extração muda texto, foco, ordem de
+   render, contrato de props ou payload de IPC.
+2. **Testes antes do movimento.** Um arquivo com cobertura baixa ganha testes
+   de caracterização; um arquivo com testes existentes roda a suíte antes e
+   depois.
+3. **Uma responsabilidade por unidade.** Componente renderiza; hook coordena
+   estado/efeito; `model/` é puro; `data/` fala com a bridge; `ui/` não conhece
+   IPC.
+4. **Sem “big bang”.** Cada PR/commit extrai um bloco coeso e atualiza os
+   imports. O app compila em cada passo.
+5. **Metas, não vaidade.** O alvo é legibilidade e testabilidade; um arquivo de
+   400 linhas com uma responsabilidade é melhor que dois de 200 mal separados.
+6. **Sem duplicação nova.** Se duas extrações compartilham estado, o estado
+   sobe para um hook pai; não se copia lógica.
+
+## Metas por módulo
+
+| Módulo | Hoje | Meta | Estratégia |
+| --- | ---: | ---: | --- |
+| `App.tsx` | 8.498 | < 800 | Extrair `Workspace` em shell + hooks de ciclo de vida + views por superfície; CLI handler vira `useCliLaunch`; overlays e paines saem para `app/ui`. |
+| `useSessionSubmission` | 1.622 | < 300 | Separar submit gerenciado, submit local, fila, otimista, efeitos e resultado; um hook por responsabilidade. |
+| `Sidebar` | 1.954 | < 500 | `SidebarHeader`, `SidebarSessions`, `SidebarProjects`, `SidebarFooter`, `useSidebar*`. |
+| `Composer` | 1.498 | < 400 | Campo, toolbar, anexos, pickers, runner e overlays em componentes próprios. |
+| `RemoteSession` | 1.323 | < 400 | Header, transcript, composer, conexão e hooks. |
+| `ModelPicker` | 1.340 | < 400 | Trigger, lista, detalhe, flyout de settings e hook de catálogo. |
+| `FileTree` | 1.200 | < 450 | Árvore, linhas, toolbar e hook de expansão. |
+| `SessionCard` | 1.021 | < 350 | Header, meta, preview, ações e menu. |
+| `PaneTree` | 1.328 | < 500 | Layout, split, tab, drag e hook de resize. |
+| `TranscriptTurn` | ~800 | < 350 | Blocos por tipo, chrome, status e seleção. |
+| Rust `fs/github.rs` | 1.369 | < 400 | `process`, `graphql`, `comments`, `auth` (já existem módulos irmãos). |
+| Rust `mcp.rs` | 1.315 | < 450 | `config`, `discover`, `transport`, `commands`. |
+| Rust `automations.rs` | 1.323 | < 450 | `model`, `store`, `runner`, `triggers`, `commands`. |
+| Rust `checkpoint.rs` | 1.336 | < 450 | `state`, `turn`, `commands`, `store`. |
+
+## Ondas
+
+### Onda 0 — medição e plano (concluída)
+
+Ferramentas: `cloc`, `jscpd`, script de funções com a API do TypeScript,
+`vitest --coverage`, `check:boundaries`, `cargo test`.
+
+### Onda 1 — auditoria de decomposição (read-only)
+
+Cinco agentes, um por área, com as skills `clean-architecture`,
+`kent-beck-style`, `typescript-clean-code`, `tauri-architecture`,
+`rust-best-practices`, `code-review-and-quality`, `performance-optimization`:
+
+1. `App.tsx` / `Workspace` / hooks de ciclo de vida.
+2. Sessões: `useSessionSubmission`, `Composer`, `RemoteSession`, `ModelPicker`,
+   `SessionCard`, `TranscriptTurn`, `SessionBody`, `SessionPane`.
+3. Chrome: `Sidebar`, `TitleBar`, `ProjectRail`, `PaneTree`, `FileTree`,
+   `InboxView`, `AutomationsView`, `AppearancePage`, `GitChangesPanel`.
+4. Rust: os god modules listados.
+5. Testes: arquivos gigantes, cobertura baixa e testes de caracterização
+   necessários.
+
+Cada relatório entrega: fronteiras, novos arquivos, ordem de extração,
+dependências, testes, riscos e critério de aceite.
+
+### Onda 2 — refatoração de baixo risco
+
+Ordem: `ModelPicker` → `SessionCard` → `FileTree` → `Composer` → `Sidebar`.
+Cada um começa com a suíte do arquivo verde, extrai um bloco, roda
+`tsc`, ESLint e os testes do diretório. Commits separados por extração.
+
+### Onda 3 — sessões e transporte
+
+`useSessionSubmission` (com testes de caracterização primeiro), `RemoteSession`,
+`TranscriptTurn`, `SessionBody`, `SessionPane`.
+
+### Onda 4 — `App.tsx`
+
+Fase 4a: handler de CLI → `useCliLaunch`.
+Fase 4b: efeitos de layout/medição → hooks nomeados.
+Fase 4c: paines e overlays → `app/ui`.
+Fase 4d: views por superfície → componentes.
+Fase 4e: o que sobrar é o shell; meta < 800 linhas.
+
+### Onda 5 — Rust
+
+Separar `fs/github.rs`, `mcp.rs`, `automations.rs`, `checkpoint.rs`,
+`control.rs`, `notes.rs` em módulos por responsabilidade. `cargo test` e
+`clippy -D warnings` em cada passo.
+
+### Onda 6 — testes
+
+Dividir `transcriptActivity.test.ts` (2.019 linhas) e
+`orchestration.test.ts` (1.457) por comportamento; manter um arquivo de
+fixtures compartilhado.
+
+## Definition of Done
+
+- `tsc --noEmit`, `check:tests`, ESLint sem erros novos.
+- `vitest` completo verde; `cargo fmt/clippy/test` verdes.
+- `check:boundaries` sem aumento de budget.
+- Nenhum arquivo de produção acima da meta da onda, ou exceção documentada.
+- Nenhuma mudança de comportamento observável (texto, foco, ordem, IPC).
+
+## Riscos
+
+| Risco | Mitigação |
+| --- | --- |
+| Extração muda closure/estado | Testes de caracterização antes; comparar snapshot de render quando houver. |
+| `App.tsx` tem dependências cruzadas | Extrair de fora para dentro: CLI → overlays → paines → views → shell. |
+| Cobertura baixa esconde regressão | Não mover arquivo com cobertura < 60% sem testes novos. |
+| Refatoração e feature no mesmo commit | Commits separados; qualquer feature espera a onda. |
+| Rust com `unsafe`/FFI | Preservar blocos `SAFETY`; revisão dedicada por módulo. |
