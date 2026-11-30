@@ -191,4 +191,16 @@ Atualizado em 2026-11-30.
 
 Gate após a onda: `check:all` verde, Rust 789 testes, browser `app.spec` 6/6.
 
-Próxima fila: `SessionCard` → `TranscriptActivity`/`TranscriptTurn` → `Composer` → `SessionBody`/`SessionPane` → `RemoteSession` → `useSessionSubmission` (10 módulos). No Rust: `linear` → `jira` → `gitlab` → `azure_devops` → `fs/github`.
+### Onda 3
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `SessionCard.tsx` | 1.021 | **166** | `9f8ba7b` |
+| `TranscriptTurn.tsx` | 867 | **148** | `150c497` |
+| `TranscriptActivity.tsx` | 1.334 | **19** (barrel) + 7 módulos | `29b0004` |
+| `Composer.tsx` | 1.498 | **1.201** (1ª passada) | `1e4cb89` |
+| `linear.rs` | 915 | **31** + 7 módulos | `01fd377` |
+
+Gate: `check:all` verde; 40 testes no SessionCard, 131 no TranscriptTurn, 246 no Activity, 16 no Composer, 11 no Linear.
+
+Próxima fila: `SessionBody`/`SessionPane` → `RemoteSession` → `useSessionSubmission` (10 módulos); segunda passada do `Composer` (meta < 900). Rust: `jira` → `gitlab` → `azure_devops` → `fs/github`. App: overlays → layout/paines → views → shell.
