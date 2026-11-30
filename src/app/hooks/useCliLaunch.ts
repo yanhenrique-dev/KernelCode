@@ -9,6 +9,7 @@ import { flushSync } from "react-dom";
 import {
   canAccessAgentAppProject,
   handleAgentApp,
+  type AgentAppHost,
   type AppSessionListing,
   type AppSessionPlacement,
 } from "../../features/agent-app/model/agentApp";
@@ -61,10 +62,6 @@ import {
   listSessionsByProject,
   upsertSession,
 } from "../../features/sessions/data/sessionStore";
-import {
-  createWorktree,
-  listWorktrees,
-} from "../../features/source-control/model/worktrees";
 import { groupMonoTurns } from "../../features/sessions/model/transcriptActivity";
 import {
   NOTES_CHANGED_EVENT,
@@ -121,6 +118,10 @@ export type CliLaunchPorts = {
   };
   mono: {
     completionBatches: RefObject<MonoSessionCompletionBatches | null>;
+  };
+  worktrees: {
+    list: AgentAppHost["worktrees"];
+    create: AgentAppHost["createWorktree"];
   };
   reply: {
     respond: (
@@ -539,9 +540,9 @@ export function useCliLaunch(ports: CliLaunchPorts) {
                   );
                 dismissCompletion(id);
               },
-              worktrees: (cwd) => listWorktrees(cwd),
+              worktrees: (cwd) => ports.worktrees.list(cwd),
               createWorktree: (cwd, branch, base, existing) =>
-                createWorktree(cwd, branch, base, existing),
+                ports.worktrees.create(cwd, branch, base, existing),
               notes: () => invoke("notes_list"),
               note: (id) => invoke("notes_get", { id }),
               saveNote: async (note) => {

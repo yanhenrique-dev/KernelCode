@@ -174,6 +174,7 @@ import {
   createOrchestrationWorktree,
   detachSessionWorktree,
   checkWorktreeRemoval,
+  createWorktree,
   listWorktrees,
   orchestrationWorktreeBranchName,
   removeOrchestrationBranch,
@@ -6071,6 +6072,7 @@ function Workspace({
       flushEvents: flushHarnessEvents,
     },
     mono: { completionBatches: monoCompletionBatches },
+    worktrees: { list: listWorktrees, create: createWorktree },
     reply: {
       respond: (id, response) => invoke("control_reply", { id, response }),
       onError: logError,

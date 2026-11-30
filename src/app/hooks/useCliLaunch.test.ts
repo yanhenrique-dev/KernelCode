@@ -133,6 +133,21 @@ function makePorts(
       flushEvents,
     },
     mono: { completionBatches: { current: null } },
+    worktrees: {
+      list: vi.fn(async () => ({ worktrees: [], defaultRoot: "/project" })),
+      create: vi.fn(async () => ({
+        path: "/project-worktree",
+        branch: "main",
+        head: "abc",
+        isMain: false,
+        locked: false,
+        prunable: false,
+        missing: false,
+        dirty: false,
+        unpushed: 0,
+        sessionIds: [],
+      })),
+    },
     reply: { respond, onError: vi.fn() },
   };
   return {
