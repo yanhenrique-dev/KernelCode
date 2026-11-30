@@ -9,31 +9,11 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import {
-  revokeAttachment,
-} from "../model/attachments";
-import { resizeComposer, restoreComposerSize } from "../model/composerResize";
+import { resizeComposer } from "../model/composerResize";
 import type { ContextUsage } from "../model/contextUsage";
-import {
-  loadProjectFiles,
-  peekProjectFiles,
-  recentOpenedFiles,
-  subscribeProjectFiles,
-} from "../../files/model/fileIndex";
-import {
-  mentionTokenAt,
-  rankMentionFiles,
-  sharedMentionIndex,
-  type MentionIndex,
-  type MentionToken,
-} from "../../files/model/fileMentions";
-import type { ProjectFile } from "../../../platform/tauri/fs";
 import type { InboxComposerCard } from "../../inbox/model/githubTasks";
 import type { HandoffComposerCard } from "../model/handoff";
-import {
-  looksLikeProject,
-  type RecentProject,
-} from "../../projects/model/recents";
+import type { RecentProject } from "../../projects/model/recents";
 import type {
   Attachment,
   HarnessId,
@@ -52,11 +32,8 @@ import type {
 } from "../model/userQuestion";
 import { isImeComposition } from "../../../shared/lib/keyboard";
 import {
-  createBlankSkill,
   rankSkills,
   hasNativeCommands,
-  slashTokenAt,
-  type SlashToken,
 } from "../../skills/model/skills";
 import { ComposerRunner } from "./ComposerRunner";
 import {
@@ -76,27 +53,18 @@ import { InboxMiniCard } from "../../inbox/ui/InboxMiniCard";
 import { NoteMiniCard } from "../../notes/ui/NoteMiniCard";
 import { MessageQueue } from "./MessageQueue";
 import { projectKey } from "../../../shared/lib/paths";
-import { consumeQuoteRequest, type QuoteRequest } from "../model/quoteDraft";
+import type { QuoteRequest } from "../model/quoteDraft";
 import { useTabGroupLogos } from "../../projects/hooks/useTabGroupLogos";
 import { useProjectBranchesState } from "../../source-control/hooks/useProjectBranches";
 import {
   MODEL_CONTROLS_DEFAULT,
   loadComposerRunner,
   loadModelControls,
-  loadNotesEnabled,
   subscribeComposerRunner,
   subscribeModelControls,
-  subscribeNotesEnabled,
 } from "../../settings/model/settings";
-import {
-  loadNotes,
-  peekNotes,
-  rankNoteFiles,
-  notesAsProjectFiles,
-  type Note,
-  type NoteComposerCard,
-} from "../../notes/data/notes";
 import { resolveTabGroupLogo } from "../../workspace/model/tabGroups";
+import type { NoteComposerCard } from "../../notes/data/notes";
 import { useComposerSkills } from "./useComposerSkills";
 import { UsageLimitNotice } from "./UsageLimitNotice";
 import { ModelRepairNotice } from "./ModelRepairNotice";
@@ -110,10 +78,8 @@ import { leadingModeCommand, MODE_COMMAND_INDENT } from "./modeCommands";
 import {
   consumeSessionFolderCommand,
 } from "../model/sessionFolderCommand";
-import {
-  loadSessionFolders,
-  type SessionFolderTarget,
-  type SessionFolder,
+import type {
+  SessionFolderTarget,
 } from "../model/sessionFolders";
 import { useComposerMcp } from "./useComposerMcp";
 import { useComposerAttachments } from "./useComposerAttachments";
@@ -125,6 +91,11 @@ import { createComposerKeyDown } from "./composerKeyDown";
 import { createComposerPaste } from "./composerPaste";
 import { createComposerSubmit } from "./composerSubmit";
 import { replaceComposerText } from "./composerTextEdit";
+import { useComposerDraft } from "./useComposerDraft";
+import { useComposerEditLastTurn } from "./useComposerEditLastTurn";
+import { useComposerMentionCatalog } from "./useComposerMentionCatalog";
+import { useComposerOverlayState } from "./useComposerOverlayState";
+import { useComposerSkillCreation } from "./useComposerSkillCreation";
 import type { LastTurnRecall } from "../model/editLastTurn";
 import { useComposerAutocorrect } from "../../settings/model/displayPrefs";
 import {
@@ -334,23 +305,10 @@ export function Composer({
   const { t } = useLocale();
   const ref = useRef<HTMLTextAreaElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
-  const plusRef = useRef<HTMLDivElement>(null);
   const highlightRef = useRef<HTMLDivElement>(null);
   const attachmentsRef = useRef<Attachment[]>(initialAttachments ?? []);
   const borrowedAttachmentIdsRef = useRef(new Set<string>());
-  const consumedQuoteId = useRef<number | null>(null);
-  const draftRevisionRef = useRef(0);
-  const draftResetTokenRef = useRef(draftResetToken);
   const submitLockRef = useRef(false);
-  const positionedInitialDraft = useRef(false);
-  const slashRef = useRef<SlashToken | null>(null);
-  const mentionRef = useRef<MentionToken | null>(null);
-  const [draft, setDraft] = useState(initialDraft ?? "");
-  // React rewrites a textarea's text node whenever defaultValue changes, and
-  // WebKit then resets the field, committing any IME composition. Parents
-  // re-render with the latest draft (remote sessions on every poll), so keep
-  // the mount-time value; the effect below applies later changes.
-  const [mountDraft] = useState(initialDraft);
   const { branches: draftBranches } = useProjectBranchesState(
     executionCwd,
     draftWorkspace && enabled && !busy,
@@ -375,41 +333,13 @@ export function Composer({
     workspaceMode,
     worktreeBase,
   ]);
-  const [hasValue, setHasValue] = useState(
-    () =>
-      (initialDraft ?? "").trim().length > 0 ||
-      (initialAttachments?.length ?? 0) > 0 ||
-      !!inboxCard ||
-      !!noteCard ||
-      !!handoffCard,
-  );
-  const [plusOpen, setPlusOpen] = useState(false);
-  const [slash, setSlash] = useState<SlashToken | null>(null);
-  const [skillActive, setSkillActive] = useState(0);
-  const [creatingSkill, setCreatingSkill] = useState(false);
-  const [sessionFolderOpen, setSessionFolderOpen] = useState(false);
-  const [sessionFolders, setSessionFolders] = useState<SessionFolder[]>([]);
-  const [sessionFolderSelected, setSessionFolderSelected] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
-  const [createBusy, setCreateBusy] = useState(false);
   const remote = remoteSession;
   // Local indexes (files, skills) must never read a remote session's path.
   const localCwd = remote ? "" : executionCwd;
-  // Inactive tabs stay mounted. Their composers let go of the project listing
-  // and pick it up again when shown.
-  const fileCwd = enabled ? localCwd : "";
-  const [files, setFiles] = useState<ProjectFile[]>(
-    () => peekProjectFiles(fileCwd) ?? [],
-  );
   const insetLayout = useSyncExternalStore(
     subscribeInsetLayout,
     loadInsetLayout,
     () => INSET_LAYOUT_DEFAULT,
-  );
-  const notesEnabled = useSyncExternalStore(
-    subscribeNotesEnabled,
-    loadNotesEnabled,
-    () => true,
   );
   const modelControls = useSyncExternalStore(
     subscribeModelControls,
@@ -417,10 +347,6 @@ export function Composer({
     () => MODEL_CONTROLS_DEFAULT,
   );
   const controlsBeside = modelControls === "beside";
-  const [notes, setNotes] = useState<Note[]>(() => peekNotes() ?? []);
-  const [mention, setMention] = useState<MentionToken | null>(null);
-  const [mentionActive, setMentionActive] = useState(0);
-  const [resendEdited, setResendEdited] = useState(false);
   const runnerEnabled = useSyncExternalStore(
     subscribeComposerRunner,
     loadComposerRunner,
@@ -432,44 +358,89 @@ export function Composer({
   const groupLogos = useTabGroupLogos();
   const projectLogoPath = resolveTabGroupLogo(projectKey(cwd), groupLogos);
 
-  slashRef.current = slash;
-  mentionRef.current = mention;
+  const {
+    plusRef,
+    plusOpen,
+    setPlusOpen,
+    slash,
+    setSlash,
+    slashRef,
+    mention,
+    setMention,
+    mentionRef,
+    mentionActive,
+    setMentionActive,
+    skillActive,
+    setSkillActive,
+    creatingSkill,
+    setCreatingSkill,
+    sessionFolderOpen,
+    setSessionFolderOpen,
+    sessionFolders,
+    sessionFolderSelected,
+    setSessionFolderSelected,
+    createError,
+    setCreateError,
+    createBusy,
+    setCreateBusy,
+    skillPickerOpen,
+    pickerOpen: overlayPickerOpen,
+    syncTokensFromTextarea,
+    openSessionFolderPicker,
+    resetTransientOverlays,
+    resetAfterDraftReset,
+  } = useComposerOverlayState({ cwd, harness });
 
-  const mentionOpen =
-    !remote && mention !== null && (looksLikeProject(cwd) || notesEnabled);
-  const syncHasValue = useCallback(
-    (text: string, files: Attachment[]) => {
-      setHasValue(
-        text.trim().length > 0 ||
-          files.length > 0 ||
-          !!inboxCard ||
-          !!noteCard ||
-          !!handoffCard,
-      );
-    },
-    [inboxCard, noteCard, handoffCard],
-  );
+  const {
+    draft,
+    setDraft,
+    mountDraft,
+    hasValue,
+    syncHasValue,
+    draftRevisionRef,
+    draftResetCount,
+    insertDraftText,
+  } = useComposerDraft({
+    ref,
+    initialDraft,
+    draftResetToken,
+    onDraftChange,
+    quoteRequest,
+    onQuoteRequestConsumed,
+    attachmentsRef,
+    hasInitialAttachments: (initialAttachments?.length ?? 0) > 0,
+    hasCard: !!inboxCard || !!noteCard || !!handoffCard,
+    enabled,
+    setMention,
+    onQuoteApplied: resetTransientOverlays,
+  });
 
-  const insertMcpText = useCallback(
-    (text: string) => {
-      draftRevisionRef.current += 1;
-      setDraft(text);
-      syncHasValue(text, attachmentsRef.current);
-      setMention(null);
-    },
-    [syncHasValue],
-  );
+  const {
+    notesEnabled,
+    mentionOpen,
+    mentionIndex,
+    mentionIndexRef,
+    rankedFiles,
+    mentionLoading,
+  } = useComposerMentionCatalog({
+    cwd,
+    executionCwd,
+    enabled,
+    remote,
+    mention,
+    setMentionActive,
+  });
+
   const mcp = useComposerMcp({
     executionCwd,
     harness,
     sessionId,
     textareaRef: ref,
-    onInsert: insertMcpText,
+    onInsert: insertDraftText,
   });
   const { openPicker: openMcpPicker, close: closeMcp, clear: clearMcp } = mcp;
 
-  const skillPickerOpen = creatingSkill || slash !== null;
-  const pickerOpen = skillPickerOpen || sessionFolderOpen || mcp.open;
+  const pickerOpen = overlayPickerOpen || mcp.open;
   const skillCatalog = useComposerSkills({
     harness,
     executionCwd: localCwd,
@@ -593,32 +564,6 @@ export function Composer({
     // The indent can rewrap the first line after the input already resized.
     if (ref.current) resizeComposer(ref.current);
   }, [modeIndent]);
-  const mentionIndex = useMemo(
-    () =>
-      sharedMentionIndex(files, notesEnabled ? notesAsProjectFiles(notes) : []),
-    [files, notes, notesEnabled],
-  );
-  const mentionIndexRef = useRef<MentionIndex>(mentionIndex);
-  mentionIndexRef.current = mentionIndex;
-  const rankedFiles = useMemo(() => {
-    if (!mentionOpen) return [];
-    const fileHits = looksLikeProject(executionCwd)
-      ? rankMentionFiles(
-          files,
-          mention?.query ?? "",
-          recentOpenedFiles(executionCwd),
-        )
-      : [];
-    const noteHits = notesEnabled
-      ? rankNoteFiles(notes, mention?.query ?? "")
-      : [];
-    const seen = new Set(noteHits.map((file) => file.path));
-    return [...noteHits, ...fileHits.filter((file) => !seen.has(file.path))];
-  }, [executionCwd, files, mention?.query, mentionOpen, notes, notesEnabled]);
-
-  useEffect(() => {
-    syncHasValue(ref.current?.value ?? "", attachmentsRef.current);
-  }, [inboxCard, noteCard, handoffCard, syncHasValue]);
 
   useEffect(() => {
     if (!runnerEnabled) {
@@ -629,136 +574,26 @@ export function Composer({
   }, [busy, runnerEnabled]);
 
   useEffect(() => {
-    setSkillActive(0);
-  }, [slash?.query, cwd]);
-
-  useEffect(() => {
-    setSessionFolderOpen(false);
-    setSessionFolderSelected(false);
-  }, [cwd]);
-
-  useEffect(() => {
     setSkillActive((index) =>
       rankedSkills.length === 0 ? 0 : Math.min(index, rankedSkills.length - 1),
     );
-  }, [rankedSkills.length]);
-
+  }, [rankedSkills.length, setSkillActive]);
   useEffect(() => {
-    let cancelled = false;
-    const apply = (next: ProjectFile[]) => {
-      if (!cancelled) setFiles(next);
-    };
-    const cached = peekProjectFiles(fileCwd);
-    apply(cached ?? []);
-    if (!fileCwd) return;
-    void loadProjectFiles(fileCwd, mentionOpen)
-      .then(apply)
-      .catch(() => undefined);
-    const unsub = subscribeProjectFiles(() => {
-      const next = peekProjectFiles(fileCwd);
-      if (next) apply(next);
-    });
-    return () => {
-      cancelled = true;
-      unsub();
-    };
-  }, [fileCwd, mentionOpen]);
-
-  useEffect(() => {
-    if (!mentionOpen || !notesEnabled) return;
-    let cancelled = false;
-    void loadNotes().then((next) => {
-      if (!cancelled) setNotes(next);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [mentionOpen, notesEnabled]);
-
-  useEffect(() => {
-    setMentionActive(0);
-  }, [mention?.query, cwd]);
-
-  useEffect(() => {
-    setMentionActive((index) =>
-      rankedFiles.length === 0 ? 0 : Math.min(index, rankedFiles.length - 1),
-    );
-  }, [rankedFiles.length]);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !initialDraft) return;
-    const changed = el.value !== initialDraft;
-    const needsPosition = !positionedInitialDraft.current;
-    // After the first placement the composer owns its value. A streaming
-    // parent echo must not rewrite a focused field: doing so swallowed native
-    // undo steps and could land stale text while the user was typing.
-    if (changed && needsPosition) el.value = initialDraft;
-    if (!positionedInitialDraft.current) {
-      const end = el.value.length;
-      el.setSelectionRange(end, end);
-      positionedInitialDraft.current = true;
-    }
-    // The parent echoes typed drafts back during streaming. onInput already
-    // sized that value; only measure a restored or first-positioned draft.
-    if (changed || needsPosition) resizeComposer(el);
-  }, [initialDraft]);
-
-  // Measure once the browser has laid out the activated pane. A synchronous
-  // read here forces layout before the pooled transcript has been attached,
-  // then forces it again when that transcript restores its scroll position.
-  // ResizeObserver also handles inbox portals and drafts resized while hidden.
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || !enabled) return;
-    const observer = new ResizeObserver((entries) => {
-      if (entries.some((entry) => entry.contentRect.width > 0))
-        restoreComposerSize(el);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [enabled]);
-
-  useEffect(() => {
-    onDraftChange?.(draft);
-  }, [draft, onDraftChange]);
-  useEffect(() => {
-    if (
-      draftResetToken == null ||
-      draftResetTokenRef.current === draftResetToken
-    ) {
-      return;
-    }
-    draftResetTokenRef.current = draftResetToken;
+    if (draftResetCount === 0) return;
     pasteGenerationRef.current += 1;
-    draftRevisionRef.current += 1;
-    if (ref.current) {
-      ref.current.value = "";
-      ref.current.style.height = "auto";
-    }
-    setDraft("");
-    onDraftChange?.("");
     setDraftSelected(false);
     setPlanSelected(false);
     setGoalSelected(false);
     setOrchestrationSelected(false);
-    setSessionFolderSelected(false);
-    setSessionFolderOpen(false);
+    resetAfterDraftReset();
     closeMcp();
     clearMcp();
-    setPlusOpen(false);
-    setSlash(null);
-    setMention(null);
-    setCreatingSkill(false);
-    setCreateError(null);
-    syncHasValue("", attachmentsRef.current);
   }, [
-    draftResetToken,
+    draftResetCount,
     clearMcp,
     closeMcp,
-    onDraftChange,
-    syncHasValue,
     pasteGenerationRef,
+    resetAfterDraftReset,
     setDraftSelected,
     setGoalSelected,
     setOrchestrationSelected,
@@ -766,43 +601,6 @@ export function Composer({
   ]);
 
   const { syncHighlightScroll } = useComposerHighlight({ ref, highlightRef, draft });
-
-  const syncTokensFromTextarea = (el: HTMLTextAreaElement) => {
-    if (creatingSkill) return;
-    const cursor = el.selectionStart ?? 0;
-    const token = slashTokenAt(el.value, cursor, hasNativeCommands(harness));
-    setSlash(token);
-    setMention(token ? null : mentionTokenAt(el.value, cursor));
-  };
-
-  const openSessionFolderPicker = useCallback(() => {
-    setSessionFolders(loadSessionFolders(cwd));
-    setSessionFolderOpen(true);
-  }, [cwd]);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !quoteRequest) return;
-
-    const result = consumeQuoteRequest(
-      el.value,
-      consumedQuoteId.current,
-      quoteRequest,
-    );
-    consumedQuoteId.current = result.consumedId;
-    if (result.changed) {
-      replaceComposerText(el, result.draft);
-      resizeComposer(el);
-      setDraft(result.draft);
-      syncHasValue(result.draft, attachmentsRef.current);
-      setSlash(null);
-      setMention(null);
-      setCreatingSkill(false);
-      setCreateError(null);
-      el.focus();
-    }
-    onQuoteRequestConsumed?.(quoteRequest.id);
-  }, [onQuoteRequestConsumed, quoteRequest, syncHasValue]);
 
   // `/btw ` opens the side conversation as soon as it is typed, carrying any
   // text after it over as the unsent side question.
@@ -825,11 +623,15 @@ export function Composer({
       return true;
     },
     [
+      draftRevisionRef,
       handoffCard,
       inboxCard,
       noteCard,
       onBtwCommand,
       onDraftChange,
+      setDraft,
+      setMention,
+      setSlash,
       syncHasValue,
     ],
   );
@@ -854,117 +656,49 @@ export function Composer({
 
   useComposerFocus({ ref, focused, disabled, question, busy, focusToken });
 
-  const restoreDraft = useCallback(
-    (
-      text: string,
-      nextAttachments: Attachment[],
-      borrowedIds: ReadonlySet<string> = borrowedAttachmentIdsRef.current,
-    ) => {
-      setDraft(text);
-      onDraftChange?.(text);
-      if (ref.current) {
-        ref.current.value = text;
-        resizeComposer(ref.current);
-      }
-
-      const nextIds = new Set(nextAttachments.map((file) => file.id));
-      for (const file of attachmentsRef.current) {
-        if (
-          nextIds.has(file.id) ||
-          borrowedAttachmentIdsRef.current.delete(file.id)
-        ) {
-          continue;
-        }
-        revokeAttachment(file);
-      }
-      borrowedAttachmentIdsRef.current = new Set(
-        nextAttachments
-          .filter((file) => borrowedIds.has(file.id))
-          .map((file) => file.id),
-      );
-      attachmentsRef.current = nextAttachments;
-      setAttachments(nextAttachments);
-      onDraftAttachmentsChange?.(nextAttachments);
-      syncHasValue(text, nextAttachments);
-      ref.current?.focus();
-    },
-    [onDraftAttachmentsChange, onDraftChange, syncHasValue, setAttachments],
-  );
-
-  const exitEditMode = useCallback(() => {
-    draftRevisionRef.current += 1;
-    pasteGenerationRef.current += 1;
-    if (ref.current) {
-      ref.current.value = "";
-      ref.current.style.height = "auto";
-    }
-    setDraft("");
-    onDraftChange?.("");
-    const previous = attachmentsRef.current;
-    for (const file of previous) {
-      if (!borrowedAttachmentIdsRef.current.delete(file.id)) {
-        revokeAttachment(file);
-      }
-    }
-    attachmentsRef.current = [];
-    setAttachments([]);
-    setResendEdited(false);
-    onEditingLastTurnChange?.(false);
-    setPlusOpen(false);
-    setSlash(null);
-    setMention(null);
-    closeMcp();
-    clearMcp();
-    syncHasValue("", []);
-    ref.current?.focus();
-  }, [
-    clearMcp,
-    closeMcp,
-    onDraftChange,
-    onEditingLastTurnChange,
+  const { createSkill } = useComposerSkillCreation({
+    ref,
+    slashRef,
+    executionCwd,
+    attachments,
+    setDraft,
     syncHasValue,
-    pasteGenerationRef,
-    setAttachments,
-  ]);
+    setCreatingSkill,
+    setSlash,
+    setCreateError,
+    setCreateBusy,
+    refreshSkills: skillCatalog.refresh,
+    onOpenFile,
+  });
 
-  const recallLastTurn = useCallback(() => {
-    if (!editLastTurnSupported || !lastTurnRecall) return;
-    if (resendEdited) {
-      exitEditMode();
-      return;
-    }
-    restoreDraft(
-      lastTurnRecall.text,
-      lastTurnRecall.attachments,
-      new Set(lastTurnRecall.attachments.map((file) => file.id)),
-    );
-    setResendEdited(true);
-    onEditingLastTurnChange?.(true);
-  }, [
-    editLastTurnSupported,
-    exitEditMode,
-    lastTurnRecall,
-    onEditingLastTurnChange,
+  const {
     resendEdited,
+    setResendEdited,
     restoreDraft,
-  ]);
-
-  useEffect(() => {
-    draftRevisionRef.current += 1;
-    setResendEdited(false);
-    onEditingLastTurnChange?.(false);
-  }, [sessionId, onEditingLastTurnChange]);
-
-  useEffect(() => {
-    if (editLastTurnSupported) return;
-    setResendEdited(false);
-    onEditingLastTurnChange?.(false);
-  }, [editLastTurnSupported, onEditingLastTurnChange]);
-
-  useEffect(() => {
-    if (!editLastTurnSupported || !onRecallLastTurnReady) return;
-    onRecallLastTurnReady(recallLastTurn);
-  }, [editLastTurnSupported, onRecallLastTurnReady, recallLastTurn]);
+    exitEditMode,
+    recallLastTurn,
+  } = useComposerEditLastTurn({
+    editLastTurnSupported,
+    lastTurnRecall,
+    sessionId,
+    onEditingLastTurnChange,
+    onRecallLastTurnReady,
+    ref,
+    attachmentsRef,
+    borrowedAttachmentIdsRef,
+    draftRevisionRef,
+    pasteGenerationRef,
+    setDraft,
+    setAttachments,
+    syncHasValue,
+    onDraftChange,
+    onDraftAttachmentsChange,
+    setPlusOpen,
+    setSlash,
+    setMention,
+    closeMcp,
+    clearMcp,
+  });
 
   const submit = (value: string) => {
     if (disabled || worktreeRemoved || submitLockRef.current) return;
@@ -1252,44 +986,13 @@ export function Composer({
           if (el) syncTokensFromTextarea(el);
           el?.focus();
         }}
-        onCreateSkill={(name, scope) => {
-          setCreateBusy(true);
-          setCreateError(null);
-          void createBlankSkill({ cwd: executionCwd, name, scope })
-            .then((path) => {
-              const el = ref.current;
-              const token = slashRef.current;
-              if (el && token) {
-                const rest = el.value.slice(token.end).replace(/^\s/, "");
-                const next = `${el.value.slice(0, token.start)}${rest}`;
-                replaceComposerText(el, next, { caret: token.start });
-                resizeComposer(el);
-                setDraft(next);
-                syncHasValue(next, attachments);
-              }
-              setCreatingSkill(false);
-              setSlash(null);
-              setCreateError(null);
-              void skillCatalog
-                .refresh({ refresh: true })
-                .catch(() => undefined);
-              onOpenFile?.(path);
-              el?.focus();
-            })
-            .catch((err: unknown) => {
-              setCreateError(err instanceof Error ? err.message : String(err));
-            })
-            .finally(() => setCreateBusy(false));
-        }}
+        onCreateSkill={createSkill}
         mentionOpen={mentionOpen}
         pickerOpen={pickerOpen}
         rankedFiles={rankedFiles}
         mentionQuery={mention?.query ?? ""}
         mentionActive={mentionActive}
-        mentionLoading={
-          looksLikeProject(executionCwd) &&
-          peekProjectFiles(executionCwd) == null
-        }
+        mentionLoading={mentionLoading}
         notesEnabled={notesEnabled}
         onMentionActive={setMentionActive}
         onPickMention={pickMention}
