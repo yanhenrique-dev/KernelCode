@@ -111,6 +111,11 @@ for (const turns of sizes) {
       .not.toBeNull();
     await expect(page.locator("[data-transcript-turn]").last()).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
+    // The benchmark server optimizes dependencies on the first run and can
+    // reload the page when it finishes; let that settle before the long
+    // scroll sample, otherwise the evaluate loses its execution context.
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(500);
 
     const initial = await page.evaluate(() => {
       const perf = (window as PerfWindow).transcriptPerf;
