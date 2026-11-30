@@ -44,26 +44,6 @@ const checks = [
     pattern: /\| Version \| ([^|]+) \|/,
     label: "README status table",
   },
-  {
-    file: "docs/index.html",
-    pattern: /<span class="nav-version">v([^<]+)<\/span>/,
-    label: "project page nav",
-  },
-  {
-    file: "docs/index.html",
-    pattern: /Linux desktop · v([^<]+)<\/p>/,
-    label: "project page hero",
-  },
-  {
-    file: "docs/index.html",
-    pattern: /<dd>([^<]+)<small>Desktop app/,
-    label: "project page facts",
-  },
-  {
-    file: "docs/index.html",
-    pattern: /Version ([^ ]+) · MIT license/,
-    label: "project page footer",
-  },
 ];
 
 const mismatches = [];

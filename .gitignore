@@ -78,8 +78,13 @@ Desktop.ini
 
 
 # Working notes, audits and mockups stay on the machine; the published
-# guides and the project page in docs/ are tracked.
+# guides are tracked.
 /docs/local/
+# Marketing pages and feature notes moved out of the public repository.
+/docs/agent-access.md
+/docs/jira.md
+/docs/index.html
+/docs/apresentacao.html
 
 # Session attachments staged inside the project by the app itself
 /.kernelcode/

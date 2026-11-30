@@ -14,7 +14,6 @@ const now = new Date();
 const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
 function replaceFirst(path, pattern, replacement) {
-  // docs/index.html is tracked, but keep the guard for a source-only checkout.
   if (!existsSync(path)) return;
   const text = readFileSync(path, "utf8");
   const next = text.replace(pattern, replacement);
@@ -60,26 +59,6 @@ replaceFirst(
 replaceFirst(
   join(root, "README.md"),
   /(\| Version \| )[^|]+( \|)/,
-  `$1${version}$2`,
-);
-replaceFirst(
-  join(root, "docs/index.html"),
-  /(<span class="nav-version">v)[^<]+(<\/span>)/,
-  `$1${version}$2`,
-);
-replaceFirst(
-  join(root, "docs/index.html"),
-  /(Linux desktop · v)[^<]+(<\/p>)/,
-  `$1${version}$2`,
-);
-replaceFirst(
-  join(root, "docs/index.html"),
-  /(<dd>)[^<]+(<small>Desktop app)/,
-  `$1${version}$2`,
-);
-replaceFirst(
-  join(root, "docs/index.html"),
-  /(Version )[^ ]+( · MIT license)/,
   `$1${version}$2`,
 );
 

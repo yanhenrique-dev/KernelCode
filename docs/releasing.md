@@ -54,8 +54,4 @@ without it fall back to the English changelog.
 
 `pnpm run check:docs` verifies `package.json`, `Cargo.toml`, `Cargo.lock`,
 `src-tauri/tauri.conf.json`, the AppStream release, the README badge/status
-table, `docs/index.html`, and the matching `CHANGELOG.md` section. Run it after
-any version change.
-
-The Portuguese presentation (`docs/apresentacao.html`) carries its own version
-strings and is not covered by `check:docs`; update them manually when publishing.
+table, and the matching `CHANGELOG.md` section. Run it after any version change.

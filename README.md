@@ -18,8 +18,6 @@
 
 KernelCode turns agent sessions into tabs. The composer is the input, the transcript is the workspace, and each tab is an independent session. KernelCode runs the OpenCode CLI you already installed and logged in to. It does not sell tokens.
 
-Página de apresentação em português: [docs/apresentacao.html](docs/apresentacao.html).
-
 The interface ships in English and Brazilian Portuguese and follows the operating system language; the documentation is in English.
 
 ## Status
