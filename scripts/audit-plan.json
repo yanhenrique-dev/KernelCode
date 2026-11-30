@@ -1,0 +1,255 @@
+{
+  "version": 1,
+  "unitSize": 400,
+  "waves": [
+    {
+      "id": "D2",
+      "tier": "A",
+      "depth": "lines",
+      "globs": [
+        "src/features/inbox/ui/InboxView.tsx",
+        "src/features/automations/ui/AutomationsView.tsx",
+        "src/app/shell/Sidebar.tsx",
+        "src/features/sessions/ui/ModelPicker.tsx",
+        "src/features/source-control/ui/GitChangesPanel.tsx",
+        "src/features/files/ui/FileTree.tsx",
+        "src/features/files/ui/FileEditor.tsx",
+        "src/features/workspace/ui/PaneTree.tsx",
+        "src/features/connections/ui/RemoteSession.tsx",
+        "src/app/shell/ProjectRail.tsx",
+        "src/app/shell/TitleBar.tsx",
+        "src/features/settings/ui/AppearancePage.tsx",
+        "src/features/sessions/ui/AgentMarkdown.tsx",
+        "src/features/notes/ui/NotesView.tsx",
+        "src/features/source-control/ui/UnifiedDiffView.tsx",
+        "src/features/sessions/ui/SessionCard.tsx",
+        "src/features/inbox/ui/InboxComments.tsx",
+        "src/features/sessions/ui/BtwSheet.tsx",
+        "src/features/sessions/ui/SessionPane.tsx",
+        "src/features/sessions/ui/SessionBody.tsx",
+        "src/features/inbox/ui/InboxPrChecks.tsx",
+        "src/features/orchestration/ui/OrchestrationPreview.tsx",
+        "src/features/settings/ui/controls.tsx",
+        "src/features/settings/ui/appearanceSettings.ts",
+        "src/features/source-control/ui/SidebarWorktreeSwitcher.tsx"
+      ]
+    },
+    {
+      "id": "A8",
+      "tier": "A",
+      "depth": "lines",
+      "globs": [
+        "**/*.js",
+        "**/*.sh",
+        "**/*.bash",
+        "**/*.py"
+      ]
+    },
+    {
+      "id": "S1",
+      "tier": "S",
+      "depth": "lines",
+      "globs": [
+        "src/integrations/harness/**"
+      ]
+    },
+    {
+      "id": "S2",
+      "tier": "S",
+      "depth": "lines",
+      "globs": [
+        "src/features/sessions/model/**",
+        "src/features/sessions/data/**",
+        "src/features/sessions/ui/Transcript*",
+        "src/features/sessions/ui/AgentTranscript*",
+        "src/features/sessions/ui/Composer*",
+        "src/features/sessions/hooks/**"
+      ]
+    },
+    {
+      "id": "S3",
+      "tier": "S",
+      "depth": "lines",
+      "globs": [
+        "src/app/App.tsx",
+        "src/app/hooks/**",
+        "src/app/model/**",
+        "src/app/data/**"
+      ]
+    },
+    {
+      "id": "S4",
+      "tier": "S",
+      "depth": "lines",
+      "globs": [
+        "src-tauri/src/harness/**",
+        "src-tauri/src/control.rs",
+        "src-tauri/src/commands/**",
+        "src-tauri/src/fs/**",
+        "src-tauri/src/session_store/**",
+        "src-tauri/src/checkpoint/**",
+        "src-tauri/capabilities/**",
+        "src-tauri/tauri.conf.json"
+      ]
+    },
+    {
+      "id": "A1",
+      "tier": "A",
+      "depth": "lines",
+      "globs": [
+        "src/features/inbox/model/**",
+        "src/features/inbox/data/**",
+        "src/features/inbox/hooks/**",
+        "src/features/source-control/model/**",
+        "src/features/source-control/data/**",
+        "src/features/source-control/hooks/**",
+        "src/features/projects/model/**",
+        "src/features/projects/data/**",
+        "src/features/projects/hooks/**"
+      ]
+    },
+    {
+      "id": "A2",
+      "tier": "A",
+      "depth": "lines",
+      "globs": [
+        "src/features/files/model/**",
+        "src/features/files/data/**",
+        "src/features/files/hooks/**",
+        "src/features/files/editor/**",
+        "src/features/artifacts/model/**",
+        "src/features/artifacts/data/**",
+        "src/features/artifacts/hooks/**",
+        "src/features/notes/model/**",
+        "src/features/notes/data/**",
+        "src/features/notes/hooks/**",
+        "src/features/skills/model/**",
+        "src/features/skills/data/**",
+        "src/features/skills/hooks/**",
+        "src/features/agent-app/model/**",
+        "src/features/agent-app/data/**",
+        "src/features/agent-app/hooks/**",
+        "src/features/search/model/**",
+        "src/features/search/data/**",
+        "src/features/search/hooks/**",
+        "src/features/providers/model/**",
+        "src/features/providers/data/**",
+        "src/features/providers/hooks/**",
+        "src/features/connections/model/**",
+        "src/features/connections/data/**",
+        "src/features/connections/hooks/**",
+        "src/features/*/arcade/**",
+        "src/features/*/*.ts"
+      ]
+    },
+    {
+      "id": "A3",
+      "tier": "A",
+      "depth": "lines",
+      "globs": [
+        "src/features/settings/model/**",
+        "src/features/settings/data/**",
+        "src/features/settings/hooks/**",
+        "src/features/monos/model/**",
+        "src/features/monos/data/**",
+        "src/features/monos/hooks/**",
+        "src/features/workspace/model/**",
+        "src/features/workspace/data/**",
+        "src/features/workspace/hooks/**",
+        "src/features/orchestration/model/**",
+        "src/features/orchestration/data/**",
+        "src/features/orchestration/hooks/**",
+        "src/features/automations/model/**",
+        "src/features/automations/data/**",
+        "src/features/automations/hooks/**",
+        "src/features/notifications/model/**",
+        "src/features/notifications/data/**",
+        "src/features/notifications/hooks/**",
+        "src/features/terminal/model/**",
+        "src/features/terminal/data/**",
+        "src/features/terminal/hooks/**"
+      ]
+    },
+    {
+      "id": "A4",
+      "tier": "A",
+      "depth": "lines",
+      "globs": [
+        "src/shared/**",
+        "src/platform/**",
+        "src/integrations/**"
+      ],
+      "exclude": [
+        "src/shared/lib/localeStrings.ts"
+      ]
+    },
+    {
+      "id": "A5",
+      "tier": "A",
+      "depth": "lines",
+      "globs": [
+        "src-tauri/**"
+      ]
+    },
+    {
+      "id": "A7",
+      "tier": "A",
+      "depth": "lines",
+      "globs": [
+        "host/**",
+        "scripts/**",
+        "tests/**"
+      ]
+    },
+    {
+      "id": "A6",
+      "tier": "A",
+      "depth": "lines",
+      "globs": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.test.cjs"
+      ]
+    },
+    {
+      "id": "B1",
+      "tier": "B",
+      "depth": "scan",
+      "globs": [
+        "src/features/*/ui/**",
+        "src/app/shell/**",
+        "src/app/ui/**",
+        "src/app/*.tsx",
+        "src/app/*.ts",
+        "src/*.tsx",
+        "src/*.ts",
+        "src/test/**"
+      ]
+    },
+    {
+      "id": "B2",
+      "tier": "B",
+      "depth": "scan",
+      "globs": [
+        "src/styles/**",
+        "src/shared/lib/localeStrings.ts",
+        "src/instructions/**",
+        "docs/**",
+        ".agents/**",
+        ".github/**",
+        "*.md",
+        "*.json",
+        "*.mjs",
+        "*.cjs",
+        "*.ts",
+        "*.toml",
+        "*.yaml",
+        "*.yml",
+        "*.html",
+        "src-tauri/*.json",
+        "src-tauri/*.toml",
+        ".cargo/**"
+      ]
+    }
+  ]
+}

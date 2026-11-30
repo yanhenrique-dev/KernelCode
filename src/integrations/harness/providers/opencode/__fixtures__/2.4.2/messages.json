@@ -1,0 +1,183 @@
+{
+  "page1": {
+    "data": [
+      {
+        "id": "msg_2422_1",
+        "time": {
+          "created": 1795927126311
+        },
+        "type": "model-switched",
+        "model": {
+          "id": "seaglass-alpha-free",
+          "providerID": "opencode"
+        }
+      },
+      {
+        "id": "msg_2422_2",
+        "time": {
+          "created": 1795927126369
+        },
+        "text": "Use the shell tool to run exactly: echo kc242 . Then use the question tool to ask me which color I prefer, with options Red and Blue. Do both and stop.",
+        "files": [],
+        "type": "user"
+      }
+    ],
+    "cursor": {
+      "previous": "eyJpZCI6Im1zZ18yNDIyXzEiLCJvcmRlciI6ImFzYyIsImRpcmVjdGlvbiI6InByZXZpb3VzIn0=",
+      "next": "eyJpZCI6Im1zZ18yNDIyXzEiLCJvcmRlciI6ImFzYyIsImRpcmVjdGlvbiI6Im5leHQifQ=="
+    }
+  },
+  "page2": {
+    "data": [
+      {
+        "id": "msg_2422_3",
+        "time": {
+          "created": 1795927126400,
+          "firstToken": 1795927127260,
+          "streamed": 1795927128100,
+          "completed": 1795927129033
+        },
+        "type": "assistant",
+        "agent": "build",
+        "model": {
+          "id": "seaglass-alpha-free",
+          "providerID": "opencode",
+          "variant": "default"
+        },
+        "content": [
+          {
+            "type": "reasoning",
+            "text": "The user wants two things:\n1. Use the shell tool to run exactly: `echo kc242`\n2. Then use the question tool to ask which color I prefer, with options Red and Blue\n3. Do both and stop.\n\nLet me run the shell command first, then ask the question.",
+            "native": {
+              "reasoningField": "reasoning_content"
+            },
+            "time": {
+              "created": 1795927127265,
+              "completed": 1795927128088
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_2422_5",
+            "name": "shell",
+            "executed": false,
+            "state": {
+              "status": "completed",
+              "input": {
+                "command": "echo kc242"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kc242\n"
+                }
+              ],
+              "metadata": {
+                "status": "completed",
+                "truncated": false,
+                "exit": 0
+              }
+            },
+            "time": {
+              "created": 1795927128064,
+              "ran": 1795927128096,
+              "completed": 1795927129030
+            }
+          }
+        ],
+        "finish": "tool-calls",
+        "rawFinish": "tool_calls",
+        "cost": 0,
+        "tokens": {
+          "input": 220,
+          "output": 15,
+          "reasoning": 76,
+          "cache": {
+            "read": 17920,
+            "write": 0
+          }
+        }
+      },
+      {
+        "id": "msg_2422_4",
+        "time": {
+          "created": 1795927129069,
+          "firstToken": 1795927130855,
+          "streamed": 1795927130877,
+          "completed": 1795927131319
+        },
+        "type": "assistant",
+        "agent": "build",
+        "model": {
+          "id": "seaglass-alpha-free",
+          "providerID": "opencode",
+          "variant": "default"
+        },
+        "content": [
+          {
+            "type": "tool",
+            "id": "call_2422_6",
+            "name": "question",
+            "executed": false,
+            "state": {
+              "status": "completed",
+              "input": {
+                "questions": [
+                  {
+                    "question": "Which color do you prefer?",
+                    "header": "Color",
+                    "options": [
+                      {
+                        "label": "Red",
+                        "description": "Prefer red"
+                      },
+                      {
+                        "label": "Blue",
+                        "description": "Prefer blue"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "User has answered your questions: \"Which color do you prefer?\"=\"Red\". You can now continue with the user's answers in mind."
+                }
+              ],
+              "metadata": {
+                "answers": [
+                  [
+                    "Red"
+                  ]
+                ],
+                "truncated": false
+              }
+            },
+            "time": {
+              "created": 1795927130860,
+              "ran": 1795927130873,
+              "completed": 1795927131315
+            }
+          }
+        ],
+        "finish": "tool-calls",
+        "rawFinish": "tool_calls",
+        "cost": 0,
+        "tokens": {
+          "input": 320,
+          "output": 71,
+          "reasoning": 1,
+          "cache": {
+            "read": 17920,
+            "write": 0
+          }
+        }
+      }
+    ],
+    "cursor": {
+      "previous": "eyJpZCI6Im1zZ18yNDIyXzMiLCJvcmRlciI6ImFzYyIsImRpcmVjdGlvbiI6InByZXZpb3VzIn0=",
+      "next": "eyJpZCI6Im1zZ18yNDIyXzMiLCJvcmRlciI6ImFzYyIsImRpcmVjdGlvbiI6Im5leHQifQ=="
+    }
+  }
+}

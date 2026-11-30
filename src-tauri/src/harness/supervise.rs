@@ -1,0 +1,228 @@
+use super::{
+    expand_home, is_resolved_harness_binary, mpsc, prepare_child, run_output_batcher,
+    spawn_managed, terminate, thread, AppError, AppHandle, AppResult, Arc, BufRead, BufReader,
+    Command, Emitter, HarnessExit, HarnessHost, HarnessLine, HarnessLines, LiveChild, Manager,
+    Mutex, State, Stdio, Write, EXIT_EVENT, OUTPUT_DRAIN_WAIT, SPAWN_CANCELLED, STDERR_EVENT,
+    STDOUT_EVENT,
+};
+
+/// A child that prints faster than the renderer can consume must apply
+/// backpressure, not grow an unbounded queue. The reader blocks on `send`
+/// once this many lines are pending; it still sees the kill because killing
+/// does not need the stdout pipe or the batcher's mutex.
+const OUTPUT_QUEUE_CAP: usize = 1024;
+
+/// Hands `emit` batches of the items sent on the returned channel. After an
+/// idle stretch the first item goes out at once; a burst then waits out the
+/// rest of the window. The receiver fires once everything sent has gone out.
+pub(crate) fn spawn_output_batcher<F>(emit: F) -> (mpsc::SyncSender<String>, mpsc::Receiver<()>)
+where
+    F: FnMut(Vec<String>) + Send + 'static,
+{
+    let (tx, rx) = mpsc::sync_channel::<String>(OUTPUT_QUEUE_CAP);
+    let (done_tx, done_rx) = mpsc::channel();
+    thread::spawn(move || run_output_batcher(rx, done_tx, emit));
+    (tx, done_rx)
+}
+
+/// Off the main thread: fork/exec, and `apply_gui_env` can wait on the first
+/// login-shell read. Callers await this before writing to the child. Kill can
+/// still race the fork, so a cancelled spawn must not reinsert the child.
+#[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn harness_spawn(
+    app: AppHandle,
+    host: State<'_, HarnessHost>,
+    session_id: String,
+    command: String,
+    args: Vec<String>,
+    cwd: String,
+    binary_provider: Option<String>,
+    binary_path: Option<String>,
+) -> AppResult<u32> {
+    let workdir = expand_home(&cwd);
+    if !workdir.is_dir() {
+        return Err(format!("Working directory does not exist: {}", workdir.display()).into());
+    }
+    if !is_resolved_harness_binary(&command, binary_provider.as_deref(), binary_path.as_deref()) {
+        return Err("harness_spawn: not a resolved harness CLI"
+            .to_string()
+            .into());
+    }
+
+    let _reservation = crate::worktree_lifecycle::reserve_spawn(&workdir)?;
+    let (epoch, kill_all, prev) = host.begin_spawn(&session_id);
+    if let Some(prev) = prev {
+        terminate(prev.pid);
+    }
+
+    let mut cmd = Command::new(&command);
+    cmd.args(&args)
+        .current_dir(&workdir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    prepare_child(&mut cmd);
+
+    crate::control::configure_child(&app, &session_id, &mut cmd);
+
+    let mut child =
+        spawn_managed(&mut cmd).map_err(|e| format!("Failed to start {command}: {e}"))?;
+    let pid = child.id();
+
+    // Dropping a `Child` does not stop it. These handles were requested above,
+    // so a missing one is an invariant break — but returning with `?` here
+    // would abandon a running process and its group.
+    let stdin = match child.stdin.take() {
+        Some(pipe) => pipe,
+        None => {
+            terminate(pid);
+            let _ = child.wait();
+            return Err("Failed to open harness stdin".into());
+        }
+    };
+    let stdout = match child.stdout.take() {
+        Some(pipe) => pipe,
+        None => {
+            terminate(pid);
+            let _ = child.wait();
+            return Err("Failed to open harness stdout".into());
+        }
+    };
+    let stderr = match child.stderr.take() {
+        Some(pipe) => pipe,
+        None => {
+            terminate(pid);
+            let _ = child.wait();
+            return Err("Failed to open harness stderr".into());
+        }
+    };
+
+    let live = Arc::new(LiveChild {
+        cwd: workdir.clone(),
+        stdin: Mutex::new(stdin),
+        pid,
+        identity: crate::resources::identity(pid),
+    });
+    if let Some(rejected) = host.install_spawn(session_id.clone(), epoch, kill_all, live) {
+        // A kill, or a newer spawn, won the race while this one was forking.
+        // Returning `Ok` here would hand the caller a dead pid to store as the
+        // session's live child, and this child's stdout would be parsed as the
+        // stream that replaced it. Reap it without emitting anything.
+        terminate(rejected.pid);
+        thread::spawn(move || {
+            let _ = child.wait();
+        });
+        return Err(SPAWN_CANCELLED.to_string().into());
+    }
+
+    let stdout_app = app.clone();
+    let stdout_id = session_id.clone();
+    let (stdout_tx, stdout_drained) = spawn_output_batcher(move |lines| {
+        let _ = stdout_app.emit(
+            STDOUT_EVENT,
+            HarnessLines {
+                session_id: stdout_id.clone(),
+                lines,
+            },
+        );
+    });
+    thread::spawn(move || {
+        for line in BufReader::new(stdout).lines() {
+            let Ok(line) = line else { break };
+            if stdout_tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+
+    let stderr_app = app.clone();
+    let stderr_id = session_id.clone();
+    thread::spawn(move || {
+        for line in BufReader::new(stderr).lines() {
+            let Ok(line) = line else { break };
+            let _ = stderr_app.emit(
+                STDERR_EVENT,
+                HarnessLine {
+                    session_id: stderr_id.clone(),
+                    line,
+                },
+            );
+        }
+    });
+
+    let wait_app = app.clone();
+    let wait_id = session_id;
+    let wait_pid = pid;
+    thread::spawn(move || {
+        let code = child.wait().ok().and_then(|status| status.code());
+        // Deliver the final batched lines before the exit that follows them.
+        let _ = stdout_drained.recv_timeout(OUTPUT_DRAIN_WAIT);
+        if let Some(host) = wait_app.try_state::<HarnessHost>() {
+            if host.remove_if_pid(&wait_id, wait_pid).is_some() {
+                host.stop_sse(&wait_id);
+            }
+        }
+        let _ = wait_app.emit(
+            EXIT_EVENT,
+            HarnessExit {
+                session_id: wait_id,
+                code,
+                pid: wait_pid,
+            },
+        );
+    });
+
+    Ok(pid)
+}
+
+/// A child that stops draining stdin can block `write_all` for minutes, so the
+/// write runs on the blocking pool — never on an async worker or the IPC path,
+/// where it would starve `harness_kill` and make the wedged child unrecoverable.
+#[tauri::command]
+pub(crate) async fn harness_write(
+    host: State<'_, HarnessHost>,
+    session_id: String,
+    line: String,
+) -> AppResult<()> {
+    let live = host
+        .get(&session_id)
+        .ok_or_else(|| "Harness process is not running".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut stdin = live.stdin.lock().unwrap_or_else(|e| e.into_inner());
+        stdin
+            .write_all(line.as_bytes())
+            .and_then(|_| stdin.write_all(b"\n"))
+            .and_then(|_| stdin.flush())
+            .map_err(|e| format!("Failed to write to harness: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Harness write task failed: {e}"))?
+    .map_err(AppError::from)
+}
+
+/// `async` dispatch keeps kill executable while a sibling `harness_write` is
+/// blocked on a wedged child's stdin.
+#[tauri::command(async)]
+pub(crate) fn harness_kill(host: State<'_, HarnessHost>, session_id: String) -> AppResult<()> {
+    host.stop_sse(&session_id);
+    if let Some(live) = host.kill_session(&session_id) {
+        terminate(live.pid);
+    }
+    Ok(())
+}
+
+/// `kill_all` waits for the children to die before it returns. Run that
+/// blocking wait on the blocking pool: an `async` command body would otherwise
+/// stall every task on the async runtime while a TERM-ignoring child escalates.
+#[tauri::command]
+pub(crate) async fn harness_kill_all(app: AppHandle) -> AppResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(host) = app.try_state::<HarnessHost>() {
+            host.kill_all();
+        }
+    })
+    .await
+    .map_err(|error| AppError::from(error.to_string()))?;
+    Ok(())
+}

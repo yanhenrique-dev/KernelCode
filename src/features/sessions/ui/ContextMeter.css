@@ -1,0 +1,64 @@
+@keyframes context-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/*
+ * The segments animate when a turn changes the split; the ring already
+ * communicates the compaction itself.
+ */
+.context-bar-segment {
+  transition: width 120ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .context-bar-segment {
+    transition: none;
+  }
+}
+
+/*
+ * A short arc orbiting the usage ring while the provider rewrites the
+ * context. `fill-box` keeps the origin at the circle's own center.
+ */
+.context-ring-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: context-ring-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .context-ring-spin {
+    animation: none;
+    opacity: 0.55;
+  }
+}
+
+/*
+ * The ring glides to a new level after a turn or a compaction instead of
+ * snapping. The bar segments already animate when the split changes.
+ */
+.context-ring-value {
+  transition: stroke-dashoffset 280ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .context-ring-value {
+    transition: none;
+  }
+}
+
+/*
+ * Compact-threshold hint above the bar. The component sets `left` on both
+ * parts from COMPACT_THRESHOLD_RATIO; centering them on the same offset keeps
+ * the caption aligned with the hairline without covering a bar segment.
+ */
+.context-threshold-caption {
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.context-threshold-line {
+  width: 1px;
+}

@@ -1,0 +1,28 @@
+{
+  "version": "2.4.2",
+  "response": {
+    "data": [
+      {
+        "name": "kc-broken",
+        "status": {
+          "status": "failed",
+          "error": "NotFound: ChildProcess.spawn (kc-this-command-does-not-exist-242 )"
+        }
+      },
+      {
+        "name": "kc-oauth",
+        "status": {
+          "status": "needs_auth",
+          "error": "Unauthorized"
+        },
+        "integrationID": "mcp_7ef2d1555ae8b7cd"
+      },
+      {
+        "name": "rbx-native",
+        "status": {
+          "status": "connected"
+        }
+      }
+    ]
+  }
+}

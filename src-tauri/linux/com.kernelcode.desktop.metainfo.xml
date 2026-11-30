@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.kernelcode.desktop</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>KernelCode</name>
+  <summary>Desktop GUI for OpenCode sessions</summary>
+  <developer id="com.kernelcode">
+    <name>Nick</name>
+  </developer>
+  <description>
+    <p>KernelCode turns agent sessions into tabs. The composer is the input, the transcript is the workspace, and each tab is an independent session.</p>
+    <p>It runs the OpenCode CLI you already installed and signed in to. It does not sell tokens.</p>
+    <ul>
+      <li>Session tabs, split panes, and Git worktrees</li>
+      <li>Project files, diffs, editor, and terminal</li>
+      <li>OpenCode provider</li>
+      <li>Optional Linux window glass on Wayland</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">com.kernelcode.desktop</launchable>
+  <url type="homepage">https://github.com/yanhenrique-dev/KernelCode</url>
+  <url type="bugtracker">https://github.com/yanhenrique-dev/KernelCode/issues</url>
+  <url type="vcs-browser">https://github.com/yanhenrique-dev/KernelCode</url>
+  <categories>
+    <category>Development</category>
+  </categories>
+  <keywords>
+    <keyword>opencode</keyword>
+    <keyword>agent</keyword>
+    <keyword>coding</keyword>
+  </keywords>
+  <provides>
+    <binary>kernelcode</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.21.0" date="2026-11-30"/>
+  </releases>
+</component>

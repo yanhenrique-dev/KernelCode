@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=KernelCode
+GenericName=AI coding workspace
+Comment=Desktop GUI for OpenCode sessions
+Exec=kernelcode %U
+Icon=kernelcode
+Terminal=false
+Categories=Development;IDE;
+Keywords=opencode;agent;coding;
+StartupNotify=true
+StartupWMClass=kernelcode
+X-GNOME-UsesNotifications=true

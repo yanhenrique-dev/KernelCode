@@ -1,0 +1,55 @@
+name: Bug report
+description: Report a reproducible problem in KernelCode
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not report security vulnerabilities here. See SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: KernelCode version
+      placeholder: x.y.z
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Desktop environment
+      description: Distribution, desktop, session type (Wayland/X11), and WebKitGTK version when known.
+      placeholder: Fedora 42, KDE Plasma 6, Wayland
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Remove credentials, tokens, and private project paths before posting.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues for the same problem.
+          required: true
+        - label: This report does not contain a security vulnerability or secrets.
+          required: true

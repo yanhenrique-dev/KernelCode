@@ -1,0 +1,11 @@
+{
+  "shared-upward": 0,
+  "model-to-bridge": 37,
+  "model-to-bridge-tests": 2,
+  "max-model-bridge-fanout": 24,
+  "ui-to-bridge": 114,
+  "integrations-to-features": 23,
+  "feature-cycles": 41,
+  "raw-z-index-above-50": 0,
+  "raw-console-calls": 0
+}

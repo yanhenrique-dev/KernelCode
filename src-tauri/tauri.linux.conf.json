@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "KernelCode",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 520,
+        "decorations": false,
+        "transparent": true,
+        "backgroundColor": "#17171a",
+        "backgroundThrottling": "throttle",
+        "shadow": true
+      }
+    ]
+  },
+  "bundle": {
+    "targets": [
+      "deb",
+      "appimage"
+    ],
+    "createUpdaterArtifacts": false,
+    "category": "DeveloperTool",
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": false
+      },
+      "deb": {
+        "desktopTemplate": "linux/kernelcode-hidden.desktop",
+        "files": {
+          "/usr/share/applications/com.kernelcode.desktop": "linux/com.kernelcode.desktop",
+          "/usr/share/metainfo/com.kernelcode.desktop.metainfo.xml": "linux/com.kernelcode.desktop.metainfo.xml"
+        }
+      },
+      "rpm": {
+        "desktopTemplate": "linux/kernelcode-hidden.desktop",
+        "files": {
+          "/usr/share/applications/com.kernelcode.desktop": "linux/com.kernelcode.desktop",
+          "/usr/share/metainfo/com.kernelcode.desktop.metainfo.xml": "linux/com.kernelcode.desktop.metainfo.xml"
+        }
+      }
+    },
+    "resources": null
+  }
+}

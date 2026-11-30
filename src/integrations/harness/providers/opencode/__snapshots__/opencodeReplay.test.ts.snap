@@ -1,0 +1,1062 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`OpenCode 2.1.4 fixture replay > 01-simple-turn.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 12,
+    "frames": 30,
+    "translated": 12,
+  },
+  "dropped": {
+    "agent.updated": 1,
+    "command.updated": 1,
+    "integration.updated": 1,
+    "mcp.status.changed": 2,
+    "model.updated": 1,
+    "plugin.updated": 1,
+    "project.updated": 1,
+    "provider.updated": 1,
+    "reference.updated": 1,
+    "server.connected": 1,
+    "session.execution.started": 1,
+    "session.inbox.enqueued": 1,
+    "session.instructions.updated": 1,
+    "session.step.streamed": 1,
+    "session.usage.updated": 1,
+    "skill.updated": 1,
+    "websearch.updated": 1,
+  },
+  "interactive": [],
+  "sessions": {
+    "ses_0003": {
+      "compaction": [],
+      "errors": [],
+      "idle": [
+        "succeeded",
+      ],
+      "reasoning": [
+        "The user asks: Reply with exactly the word: pong
+
+Simple. Just reply with "pong". The instructions say to follow the user's request. No tools needed.
+
+Should I keep it minimal? Yes, exactly the word.",
+      ],
+      "retries": [],
+      "text": [
+        "pong",
+      ],
+      "tools": [],
+    },
+  },
+}
+`;
+
+exports[`OpenCode 2.1.4 fixture replay > 02-tool-call.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 25,
+    "frames": 45,
+    "translated": 25,
+  },
+  "dropped": {
+    "agent.updated": 1,
+    "command.updated": 1,
+    "integration.updated": 1,
+    "mcp.status.changed": 1,
+    "model.updated": 1,
+    "plugin.updated": 1,
+    "project.updated": 1,
+    "provider.updated": 1,
+    "reference.updated": 1,
+    "server.connected": 1,
+    "session.execution.started": 1,
+    "session.inbox.enqueued": 1,
+    "session.instructions.updated": 1,
+    "session.step.streamed": 2,
+    "session.tool.input.ended": 1,
+    "session.usage.updated": 2,
+    "skill.updated": 1,
+    "websearch.updated": 1,
+  },
+  "interactive": [],
+  "sessions": {
+    "ses_0036": {
+      "compaction": [],
+      "errors": [],
+      "idle": [
+        "succeeded",
+      ],
+      "reasoning": [
+        "Simple task. Run echo hello-tool via shell, report output.",
+        "Report output. Keep it minimal per humanizer/ADHD.",
+      ],
+      "retries": [],
+      "text": [
+        "Output:
+
+\`\`\`
+hello-tool
+\`\`\`",
+      ],
+      "tools": [
+        {
+          "callId": "call_0059",
+          "output": "hello-tool
+",
+          "status": "completed",
+          "tool": "shell",
+        },
+      ],
+    },
+  },
+}
+`;
+
+exports[`OpenCode 2.1.4 fixture replay > 03-question.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 112,
+    "frames": 156,
+    "translated": 112,
+  },
+  "dropped": {
+    "agent.updated": 1,
+    "command.updated": 1,
+    "integration.updated": 1,
+    "mcp.status.changed": 2,
+    "model.updated": 1,
+    "plugin.updated": 1,
+    "project.updated": 2,
+    "provider.updated": 1,
+    "reference.updated": 1,
+    "server.connected": 1,
+    "session.execution.started": 2,
+    "session.inbox.enqueued": 2,
+    "session.instructions.updated": 2,
+    "session.step.streamed": 8,
+    "session.tool.input.ended": 8,
+    "session.usage.updated": 7,
+    "session.viewed": 1,
+    "skill.updated": 1,
+    "websearch.updated": 1,
+  },
+  "interactive": [
+    {
+      "id": "frm_0133",
+      "kind": "question",
+      "questions": [
+        {
+          "custom": true,
+          "header": "Color",
+          "multiple": false,
+          "options": [
+            {
+              "description": "Passion, energy, and confidence. Good for attention-grabbing designs and bold statements.",
+              "label": "Red",
+            },
+            {
+              "description": "Calm, trust, and reliability. Works well for professional or clean, dependable feels.",
+              "label": "Blue",
+            },
+          ],
+          "question": "Which color do you prefer?",
+        },
+        {
+          "custom": true,
+          "header": "Color",
+          "multiple": false,
+          "options": [
+            {
+              "description": "Passion, energy, and confidence. Good for attention-grabbing designs and bold statements.",
+              "label": "Red",
+            },
+            {
+              "description": "Calm, trust, and reliability. Works well for professional or clean, dependable feels.",
+              "label": "Blue",
+            },
+          ],
+          "question": "Which color do you prefer?",
+        },
+      ],
+      "sessionID": "ses_0087",
+    },
+  ],
+  "sessions": {
+    "ses_0087": {
+      "compaction": [],
+      "errors": [],
+      "idle": [],
+      "reasoning": [
+        "The user asks: use the question tool to ask which color do you prefer, offering exactly two options: Red and Blue, with a short description on each.
+
+This is a simple task. I should just call the question tool. No need for other tools. Maybe skip memory recall? The task is trivial, not needed. Just use the question tool.
+
+I need to offer exactly two options with short descriptions on each.
+
+Let me call the question tool.",
+      ],
+      "retries": [
+        "Retrying (attempt 2): Upstream request failed: Endpoint is unavailable.",
+        "Retrying (attempt 3): Upstream request failed: Endpoint is unavailable.",
+        "Retrying (attempt 4): Upstream request failed: Endpoint is unavailable.",
+        "Retrying (attempt 5): Upstream request failed: Endpoint is unavailable.",
+      ],
+      "text": [],
+      "tools": [
+        {
+          "callId": "call_0127",
+          "status": "running",
+          "tool": "question",
+        },
+      ],
+    },
+    "ses_0135": {
+      "compaction": [],
+      "errors": [],
+      "idle": [
+        "succeeded",
+      ],
+      "reasoning": [
+        "The user is asking in Portuguese where Waywallen saves the wallpaper. Waywallen... I think they mean "waypaper" or "waywallen"? Actually there's a tool called "waypaper" for GUI wallpaper management on Wayland. But "waywallen" might be a typo for "wayland"? Or a specific tool. Let me search the system for config files.
+
+Let me check if there's such a tool installed on the system.",
+        "There's a \`waywallen\` tool and a \`~/.config/waywallen\` directory. Let me look inside.",
+        "The config doesn't mention a wallpaper save directory directly. Waywallen is a wallpaper app for Wayland that pulls from wallhaven. Let me look for where it downloads/saves wallpapers. Common locations: ~/.local/share/waywallen, ~/Pictures/Waywallen, ~/.cache/waywallen.",
+      ],
+      "retries": [],
+      "text": [
+        "Wallpaper baixados (do wallhaven) ficam em:
+
+\`\`\`
+~/.local/share/waywallen/remote/wallhaven/
+\`\`\`
+
+Atualmente ocupa 572 MB, cada imagem acompanha um \`.json\` de metadados.
+
+Outros caminhos úteis:
+
+- Config do app: \`~/.config/waywallen/\`
+- Cache (redimensionamentos pré-processados): \`~/.cache/waywallen/\` (17 MB)
+- Estado dos plugins + banco de dados: \`~/.local/share/waywallen/plugin-state/\` e \`waywallen-v2.db\`
+
+Para liberar espaço, a pasta \`remote/wallhaven/\` é a que pesa; o cache pode ser limpo sem perder seus wallpapers.",
+      ],
+      "tools": [
+        {
+          "callId": "toolcall_0153",
+          "output": "/usr/bin/waywallen
+kwalletrc
+waywallen
+",
+          "status": "completed",
+          "tool": "shell",
+        },
+        {
+          "callId": "toolcall_0172",
+          "output": "total 8
+drwxr-xr-x 1 user user   50 23 out 18:59 .
+drwxr-xr-x 1 user user 4550 23 out 19:01 ..
+-rw-r--r-- 1 user user 1139 12 set 00:11 config.toml
+-rw-r--r-- 1 user user  730 23 out 18:59 waywallen.c…",
+          "outputTruncated": true,
+          "status": "completed",
+          "tool": "shell",
+        },
+        {
+          "callId": "toolcall_0187",
+          "output": "Read file $HOME/.config/waywallen/config.toml, lines 1-60
+1: [global]
+2: queue_mode = "sequential"
+3: rotation_secs = 0
+4: audio_fade_ms = 500
+5: mute_when_other_audio = false
+6: audio_capture_enabled…",
+          "outputTruncated": true,
+          "status": "completed",
+          "tool": "read",
+        },
+        {
+          "callId": "toolcall_0189",
+          "output": "Read file $HOME/.config/waywallen/waywallen.conf, lines 1-39
+1: [General]
+2: accentColor=@Variant(\\0\\0\\0\\x43\\x1\\xff\\xffggPP\\xa4\\xa4\\0\\0)
+3: accentMode=system
+4: imageCacheMiB=64
+5: lastOpenedVersion=0…",
+          "outputTruncated": true,
+          "status": "completed",
+          "tool": "read",
+        },
+        {
+          "callId": "toolcall_0208",
+          "output": "$HOME/.cache/waywallen
+$HOME/.local/share/waywallen
+$HOME/.local/state/waywallen
+$HOME/.local/share/waywallen
+$HOME/.local/state/waywallen
+$HOME/.cache/waywallen
+",
+          "status": "completed",
+          "tool": "shell",
+        },
+        {
+          "callId": "toolcall_0223",
+          "output": "plugin-state
+remote
+waywallen-v2.db
+waywallen-v2.db-shm
+waywallen-v2.db-wal
+$HOME/.local/share/waywallen/plugin-state
+$HOME/.local/share/waywallen/remote
+$HOME/.local/share/waywallen/waywallen-v2.db
+$…",
+          "outputTruncated": true,
+          "status": "completed",
+          "tool": "shell",
+        },
+        {
+          "callId": "toolcall_0237",
+          "output": "wallhaven-1qo37w.png
+wallhaven-1qo37w.png.json
+wallhaven-1qod51.jpg
+wallhaven-1qod51.jpg.json
+wallhaven-1qod7g.jpg
+wallhaven-1qod7g.jpg.json
+wallhaven-1qodl3.jpg
+wallhaven-1qodl3.jpg.json
+wallhaven-1q…",
+          "outputTruncated": true,
+          "status": "completed",
+          "tool": "shell",
+        },
+      ],
+    },
+  },
+}
+`;
+
+exports[`OpenCode 2.1.4 fixture replay > 03b-question-answered.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 38,
+    "frames": 43,
+    "translated": 38,
+  },
+  "dropped": {
+    "project.updated": 1,
+    "server.connected": 1,
+    "session.step.streamed": 1,
+    "session.usage.updated": 2,
+  },
+  "interactive": [
+    {
+      "id": "frm_0133",
+      "kind": "form.replied",
+    },
+  ],
+  "sessions": {
+    "ses_0087": {
+      "compaction": [],
+      "errors": [],
+      "idle": [
+        "succeeded",
+      ],
+      "reasoning": [
+        "The user answered both questions oddly: "Blue" and "Red". It seems the question tool interpreted the answers oddly — maybe they selected both? The result says: "Which color do you prefer?"="Blue", "Which color do you prefer?"="Red".
+
+Hmm, I sent the same question twice (a mistake on my part — I duplicated it). I should probably address the confusion and ask which one they prefer now, or just proceed.
+
+Actually, I made a mistake: I sent the same question twice. The user answered both, apparently picking Blue and Red respectively? Or maybe the tool requires two questions and I duplicated.
+
+The best move: acknowledge the duplicated question, and ask them to pick one. But the user asked me to use the question tool and offer exactly two options. The tool responded with their answers.
+
+I should just continue — maybe clarify. The cleanest response: note the question got asked twice, so treat it as one question. Their answer seems to include both Blue and Red, which is ambiguous.
+
+Given the humanizer and ADHD mode, I should keep it short, no fluff, no chatbot closers.
+
+Let me just answer/address: It looks like you picked both — or the duplicate question confused it. Ask them to confirm the single favorite.
+
+Actually, maybe I should just ask again properly with one question. But the question tool already returned answers. Continuing: I can interpret their answer. They answered Blue and Red. Possibly they picked Blue in the first and Red in the second? Weird.
+
+Simplest: treat it as a duplicated question mistake, and ask them to settle on one color. Keep it tight.
+
+Format: short, first line actionable. No closing pleasantry. No "let me know if you want anything else."
+
+I'll say: Looks like I asked twice, so the answer got split. Pick one: Red or Blue. They said both — clarify preference.
+
+Keep it minimal.",
+      ],
+      "retries": [],
+      "text": [
+        "Looks like the same question got sent twice, so their answers split weirdly.
+
+Your picks came back as Blue and Red. One of them is the answer.
+
+Quick clarification: which single color do you actually prefer? Red or Blue?",
+      ],
+      "tools": [
+        {
+          "callId": "call_0127",
+          "output": "User has answered your questions: "Which color do you prefer?"="Blue", "Which color do you prefer?"="Red". You can now continue with the user's answers in mind.",
+          "status": "completed",
+          "tool": "tool",
+        },
+      ],
+    },
+  },
+}
+`;
+
+exports[`OpenCode 2.1.4 fixture replay > 04-permission.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 28,
+    "frames": 48,
+    "translated": 28,
+  },
+  "dropped": {
+    "agent.updated": 1,
+    "command.updated": 1,
+    "integration.updated": 1,
+    "mcp.status.changed": 1,
+    "model.updated": 1,
+    "plugin.updated": 1,
+    "project.updated": 1,
+    "provider.updated": 1,
+    "reference.updated": 1,
+    "server.connected": 1,
+    "session.execution.started": 1,
+    "session.inbox.enqueued": 1,
+    "session.instructions.updated": 1,
+    "session.step.streamed": 2,
+    "session.tool.input.ended": 1,
+    "session.usage.updated": 2,
+    "skill.updated": 1,
+    "websearch.updated": 1,
+  },
+  "interactive": [
+    {
+      "callId": "call_0338",
+      "id": "per_0344",
+      "kind": "permission",
+      "patterns": [
+        "echo perm-test",
+      ],
+      "permission": "shell",
+      "sessionID": "ses_0313",
+    },
+    {
+      "id": "per_0344",
+      "kind": "permission.replied",
+    },
+  ],
+  "sessions": {
+    "ses_0313": {
+      "compaction": [],
+      "errors": [],
+      "idle": [
+        "succeeded",
+      ],
+      "reasoning": [
+        "The user asks: run the shell tool with exactly \`echo perm-test\`, then report the output.
+
+Simple task. No need for skills, memory, etc. Just run the command.",
+        "Output was "perm-test". Report it simply.",
+      ],
+      "retries": [],
+      "text": [
+        "The output was:
+
+\`\`\`
+perm-test
+\`\`\`",
+      ],
+      "tools": [
+        {
+          "callId": "call_0338",
+          "output": "perm-test
+",
+          "status": "completed",
+          "tool": "shell",
+        },
+      ],
+    },
+  },
+}
+`;
+
+exports[`OpenCode 2.1.4 fixture replay > 05-interrupt.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 17,
+    "frames": 34,
+    "translated": 17,
+  },
+  "dropped": {
+    "agent.updated": 1,
+    "command.updated": 1,
+    "integration.updated": 1,
+    "mcp.status.changed": 2,
+    "model.updated": 1,
+    "plugin.updated": 1,
+    "project.updated": 1,
+    "provider.updated": 1,
+    "reference.updated": 1,
+    "server.connected": 1,
+    "session.execution.started": 1,
+    "session.inbox.enqueued": 1,
+    "session.instructions.updated": 1,
+    "session.step.streamed": 1,
+    "skill.updated": 1,
+    "websearch.updated": 1,
+  },
+  "interactive": [],
+  "sessions": {
+    "ses_0368": {
+      "compaction": [],
+      "errors": [],
+      "idle": [
+        "interrupted",
+      ],
+      "reasoning": [
+        "The user asks: "Count slowly from 1 to 300, one number per line, and do not use any tools."
+
+This is a simple request. No tools needed. I should just output numbers 1 through 300, one per line.
+
+Should I do it "slowly"? Probably just output sequentially. No tools — so I shouldn't call any tool. Just respond with the text.
+
+Let me write the numbers, one per line, from 1 to 300.
+
+I need to be careful not to use tools here. Just respond.
+
+Format: each number on its own line.
+
+Let me generate mentally: 1, 2",
+      ],
+      "retries": [],
+      "text": [],
+      "tools": [],
+    },
+  },
+}
+`;
+
+exports[`OpenCode 2.1.4 fixture replay > 06-model-agent-switch.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 3,
+    "frames": 16,
+    "translated": 3,
+  },
+  "dropped": {
+    "agent.updated": 1,
+    "command.updated": 1,
+    "integration.updated": 1,
+    "mcp.status.changed": 2,
+    "model.updated": 1,
+    "plugin.updated": 1,
+    "project.updated": 1,
+    "provider.updated": 1,
+    "reference.updated": 1,
+    "server.connected": 1,
+    "skill.updated": 1,
+    "websearch.updated": 1,
+  },
+  "interactive": [],
+  "sessions": {
+    "ses_0405": {
+      "compaction": [],
+      "errors": [],
+      "idle": [],
+      "reasoning": [],
+      "retries": [],
+      "text": [],
+      "tools": [],
+    },
+  },
+}
+`;
+
+exports[`OpenCode 2.1.4 fixture replay > 07-fork-move-revert.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 17,
+    "frames": 80,
+    "translated": 17,
+  },
+  "dropped": {
+    "agent.updated": 1,
+    "command.updated": 1,
+    "integration.updated": 15,
+    "mcp.status.changed": 2,
+    "model.updated": 15,
+    "models-dev.refreshed": 1,
+    "plugin.updated": 1,
+    "project.updated": 1,
+    "provider.updated": 15,
+    "reference.updated": 1,
+    "server.connected": 1,
+    "session.execution.started": 1,
+    "session.forked": 1,
+    "session.inbox.enqueued": 1,
+    "session.instructions.updated": 1,
+    "session.revert.staged": 1,
+    "session.step.streamed": 1,
+    "session.usage.updated": 1,
+    "skill.updated": 1,
+    "websearch.updated": 1,
+  },
+  "interactive": [],
+  "sessions": {
+    "ses_0422": {
+      "compaction": [],
+      "errors": [],
+      "idle": [
+        "succeeded",
+      ],
+      "reasoning": [
+        "The user is asking me to "Say: first". This is a very simple request. The system prompt has strong ADHD mode rules: lead with next action, no preamble, no closers, etc.
+
+The user literally asked me to say "first". I should just... say it. Keep it minimal. No fluff.
+
+The pre-send check: first sentence if it announces what I'm about to do - I should just say it directly.
+
+Response should be short, no pleasantries, no closing. Just say "first".",
+      ],
+      "retries": [],
+      "text": [
+        "first",
+      ],
+      "tools": [],
+    },
+  },
+}
+`;
+
+exports[`OpenCode 2.1.4 fixture replay > 08-invalid-variant.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 7,
+    "frames": 35,
+    "translated": 7,
+  },
+  "dropped": {
+    "agent.updated": 2,
+    "command.updated": 2,
+    "integration.updated": 2,
+    "mcp.status.changed": 2,
+    "model.updated": 2,
+    "plugin.updated": 2,
+    "project.updated": 2,
+    "provider.updated": 2,
+    "reference.updated": 2,
+    "server.connected": 1,
+    "session.execution.started": 2,
+    "session.inbox.enqueued": 2,
+    "session.instructions.updated": 1,
+    "skill.updated": 2,
+    "websearch.updated": 2,
+  },
+  "interactive": [],
+  "sessions": {
+    "ses_0507": {
+      "compaction": [],
+      "errors": [],
+      "idle": [
+        "succeeded",
+      ],
+      "reasoning": [],
+      "retries": [],
+      "text": [],
+      "tools": [],
+    },
+    "ses_0526": {
+      "compaction": [],
+      "errors": [
+        {
+          "message": "Variant unavailable for opencode/flint-40b-free: bogus-xyz",
+          "type": "provider.no-route",
+        },
+      ],
+      "idle": [],
+      "reasoning": [],
+      "retries": [],
+      "text": [],
+      "tools": [],
+    },
+  },
+}
+`;
+
+exports[`OpenCode 2.1.4 fixture replay > 09-compact.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 17,
+    "frames": 36,
+    "translated": 17,
+  },
+  "dropped": {
+    "agent.updated": 1,
+    "command.updated": 1,
+    "integration.updated": 1,
+    "mcp.status.changed": 1,
+    "model.updated": 1,
+    "plugin.updated": 1,
+    "project.updated": 1,
+    "provider.updated": 1,
+    "reference.updated": 1,
+    "server.connected": 1,
+    "session.execution.started": 2,
+    "session.inbox.enqueued": 2,
+    "session.instructions.updated": 1,
+    "session.step.streamed": 1,
+    "session.usage.updated": 1,
+    "skill.updated": 1,
+    "websearch.updated": 1,
+  },
+  "interactive": [],
+  "sessions": {
+    "ses_0546": {
+      "compaction": [
+        {
+          "inputID": "msg_0580",
+          "reason": "manual",
+        },
+      ],
+      "errors": [],
+      "idle": [
+        "succeeded",
+      ],
+      "reasoning": [
+        "The user asks: "Say exactly: one"
+
+This is a simple instruction. I should just respond with "one" exactly.
+
+Let me check the harness instructions: no preamble, no recap, no closing pleasantries. Just say exactly what they asked.
+
+The humanizer says be direct, no chatbot residue. The ADHD mode says no preamble.
+
+So the response should be just: one
+
+No extra text. Maybe just "one". Should I add anything? The instruction says "Say exactly: one" — so I should say exactly "one". No period probably, or... "Say exactly: one" suggests the output should be "one". I'll just output "one".",
+      ],
+      "retries": [],
+      "text": [
+        "one",
+      ],
+      "tools": [],
+    },
+  },
+}
+`;
+
+exports[`OpenCode 2.1.4 fixture replay > 10-subagent.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 40,
+    "frames": 66,
+    "translated": 40,
+  },
+  "dropped": {
+    "agent.updated": 1,
+    "command.updated": 1,
+    "integration.updated": 1,
+    "mcp.status.changed": 2,
+    "model.updated": 1,
+    "plugin.updated": 1,
+    "project.updated": 1,
+    "provider.updated": 1,
+    "reference.updated": 1,
+    "server.connected": 1,
+    "session.execution.started": 2,
+    "session.inbox.enqueued": 2,
+    "session.instructions.updated": 2,
+    "session.step.streamed": 3,
+    "session.tool.input.ended": 1,
+    "session.usage.updated": 3,
+    "skill.updated": 1,
+    "websearch.updated": 1,
+  },
+  "interactive": [],
+  "sessions": {
+    "ses_0586": {
+      "compaction": [],
+      "errors": [],
+      "idle": [
+        "succeeded",
+      ],
+      "reasoning": [
+        "The user asks: use the task tool to delegate to a subagent this single instruction: reply with the word sub-ok. Do not do anything else.
+
+The task tool here is presumably the subagent tool. They want me to delegate via subagent. I should probably ask... no, just follow: spawn a subagent with that instruction. The subagent should just reply "sub-ok".
+
+Let me use the subagent tool with a general agent, task "reply with the word sub-ok".
+
+I shouldn't do anything else. Just make the subagent call.
+
+Note: the instruction says "Use the task tool to delegate" — in this harness, subagent is the task tool. I'll call tools.subagent... Actually the tool is named "subagent" in my function list. I'll call it.",
+        "The subagent completed with "sub-ok". The user said "Do not do anything else." So I should just relay that? Or just acknowledge? The instruction: delegate to a subagent the instruction "reply with the word sub-ok". Do not do anything else.
+
+The subagent replied "sub-ok". I should probably just show that result and not do anything else. Maybe just respond with the subagent's output or simply confirm. To follow "do not do anything else", I should not add commentary beyond what's needed. I'll just output the word.",
+      ],
+      "retries": [],
+      "text": [
+        "sub-ok",
+      ],
+      "tools": [
+        {
+          "callId": "call_0613",
+          "output": "<subagent sessionID="ses_e9531f5b9ffeWpzWa31opuX3bT" state="completed">
+sub-ok
+</subagent>",
+          "status": "completed",
+          "tool": "subagent",
+        },
+      ],
+    },
+    "ses_0619": {
+      "compaction": [],
+      "errors": [],
+      "idle": [
+        "succeeded",
+      ],
+      "reasoning": [
+        "The user is asking me to reply with just the word "sub-ok" and nothing else. This is a simple instruction. I should comply exactly.",
+      ],
+      "retries": [],
+      "text": [
+        "sub-ok",
+      ],
+      "tools": [],
+    },
+  },
+}
+`;
+
+exports[`OpenCode 2.3.2 fixture replay > 01-session-selection.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 7,
+    "frames": 8,
+    "translated": 7,
+  },
+  "dropped": {
+    "server.connected": 1,
+  },
+  "interactive": [],
+  "sessions": {
+    "ses_2321": {
+      "compaction": [],
+      "errors": [],
+      "idle": [],
+      "reasoning": [],
+      "retries": [],
+      "text": [],
+      "tools": [],
+    },
+  },
+}
+`;
+
+exports[`OpenCode 2.3.2 fixture replay > 02-simple-turn.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 20,
+    "frames": 39,
+    "translated": 20,
+  },
+  "dropped": {
+    "agent.updated": 1,
+    "artifact.updated": 1,
+    "command.updated": 1,
+    "config.updated": 1,
+    "integration.updated": 1,
+    "model.updated": 1,
+    "plugin.updated": 1,
+    "project.updated": 1,
+    "provider.updated": 1,
+    "reference.updated": 1,
+    "server.connected": 1,
+    "session.execution.started": 1,
+    "session.inbox.enqueued": 1,
+    "session.instructions.updated": 1,
+    "session.step.first-token": 1,
+    "session.step.streamed": 1,
+    "session.usage.updated": 1,
+    "skill.updated": 1,
+    "websearch.updated": 1,
+  },
+  "interactive": [],
+  "sessions": {
+    "ses_2322": {
+      "compaction": [],
+      "errors": [],
+      "idle": [
+        "succeeded",
+      ],
+      "reasoning": [
+        "The user wants me to reply with exactly "OK". I should also follow the global instruction to load the say-less skill at the start of the session. But the user explicitly says reply with exactly OK. Let me consider - the AGENTS.md says load say-less skill at session start. However, the user's explicit instruction is to reply with exactly "OK". 
+
+I'll comply with the direct user instruction. Loading a skill wouldn't change the output anyway, but "exactly OK" means I should output only "OK". Let me just do that.",
+      ],
+      "retries": [],
+      "text": [
+        "OK",
+      ],
+      "tools": [],
+    },
+  },
+}
+`;
+
+exports[`OpenCode 2.4.2 fixture replay > 01-session-turn.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 13,
+    "frames": 35,
+    "translated": 13,
+  },
+  "dropped": {
+    "agent.updated": 1,
+    "artifact.updated": 1,
+    "command.updated": 1,
+    "config.updated": 1,
+    "integration.updated": 1,
+    "mcp.resources.changed": 1,
+    "mcp.status.changed": 2,
+    "model.updated": 1,
+    "plugin.updated": 1,
+    "project.updated": 1,
+    "provider.updated": 1,
+    "reference.updated": 1,
+    "server.connected": 1,
+    "session.execution.started": 1,
+    "session.inbox.enqueued": 1,
+    "session.instructions.updated": 1,
+    "session.step.first-token": 1,
+    "session.step.streamed": 1,
+    "session.usage.updated": 1,
+    "skill.updated": 1,
+    "websearch.updated": 1,
+  },
+  "interactive": [],
+  "sessions": {
+    "ses_2421_1": {
+      "compaction": [],
+      "errors": [],
+      "idle": [
+        "succeeded",
+      ],
+      "reasoning": [
+        "The user wants me to reply with exactly the word "pong". Simple task. Just output "pong".",
+      ],
+      "retries": [],
+      "text": [
+        "pong",
+      ],
+      "tools": [],
+    },
+  },
+}
+`;
+
+exports[`OpenCode 2.4.2 fixture replay > 02-permission-shell-question.jsonl matches the recorded contract 1`] = `
+{
+  "counts": {
+    "client": 42,
+    "frames": 58,
+    "translated": 42,
+  },
+  "dropped": {
+    "experimental.job.updated": 1,
+    "server.connected": 1,
+    "session.execution.started": 1,
+    "session.inbox.enqueued": 1,
+    "session.instructions.updated": 1,
+    "session.step.first-token": 3,
+    "session.step.streamed": 3,
+    "session.tool.input.ended": 2,
+    "session.usage.updated": 3,
+  },
+  "interactive": [
+    {
+      "callId": "call_2422_6",
+      "id": "per_2422_8",
+      "kind": "permission",
+      "patterns": [
+        "echo kc242",
+      ],
+      "permission": "shell",
+      "sessionID": "ses_2422_1",
+    },
+    {
+      "id": "per_2422_8",
+      "kind": "permission.replied",
+    },
+    {
+      "id": "frm_2422_9",
+      "kind": "question",
+      "questions": [
+        {
+          "custom": true,
+          "header": "Color",
+          "multiple": false,
+          "options": [
+            {
+              "description": "Prefer red",
+              "label": "Red",
+            },
+            {
+              "description": "Prefer blue",
+              "label": "Blue",
+            },
+          ],
+          "question": "Which color do you prefer?",
+        },
+      ],
+      "sessionID": "ses_2422_1",
+    },
+    {
+      "id": "frm_2422_9",
+      "kind": "form.replied",
+    },
+  ],
+  "sessions": {
+    "ses_2422_1": {
+      "compaction": [],
+      "errors": [],
+      "idle": [
+        "succeeded",
+      ],
+      "reasoning": [
+        "The user wants two things:
+1. Use the shell tool to run exactly: \`echo kc242\`
+2. Then use the question tool to ask which color I prefer, with options Red and Blue
+3. Do both and stop.
+
+Let me run the shell command first, then ask the question.",
+        "The user answered "Red". The instructions say "Do both and stop." So I should stop now, not take any further action. The user asked which color they prefer as a question; I don't need to respond further beyond acknowledging? The instruction says "Do both and stop." Both tasks have been done: shell ran, question asked, answer received. Stop.",
+      ],
+      "retries": [],
+      "text": [
+        "Done. \`echo kc242\` ran successfully, and you answered **Red**.",
+      ],
+      "tools": [
+        {
+          "callId": "call_2422_6",
+          "output": "kc242
+",
+          "status": "completed",
+          "tool": "shell",
+        },
+        {
+          "callId": "call_2422_7",
+          "output": "User has answered your questions: "Which color do you prefer?"="Red". You can now continue with the user's answers in mind.",
+          "status": "completed",
+          "tool": "question",
+        },
+      ],
+    },
+  },
+}
+`;

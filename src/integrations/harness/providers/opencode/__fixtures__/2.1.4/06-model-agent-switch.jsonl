@@ -1,0 +1,16 @@
+{"data": {"id": "evt_0403", "type": "server.connected", "data": {}}}
+{"data": {"id": "evt_0404", "created": 1792793139814, "type": "session.created", "location": {"directory": "$LAB/work/sw"}, "data": {"sessionID": "ses_0405", "slug": "hidden-river", "version": "2.1.4", "projectID": "967ab8598c54fc3df44c8390cbcb5a29750fd2fa", "location": {"directory": "$LAB/work/sw"}, "subpath": "", "title": "wire-capture-switch"}, "durable": {"aggregateID": "ses_0405", "seq": 0, "version": 1}}}
+{"data": {"id": "evt_0406", "created": 1792793139824, "type": "project.updated", "location": {"directory": "$LAB/work/sw"}, "data": {"id": "967ab8598c54fc3df44c8390cbcb5a29750fd2fa", "canonical": "$LAB/work/sw", "time": {"created": 1792793139813, "updated": 1792793139813, "active": 1792793139823}, "sandboxes": []}}}
+{"data": {"id": "evt_0407", "created": 1792793139847, "type": "session.model.selected", "location": {"directory": "$LAB/work/sw"}, "data": {"sessionID": "ses_0405", "model": {"id": "flint-40b-free", "providerID": "opencode"}}, "durable": {"aggregateID": "ses_0405", "seq": 1, "version": 1}}}
+{"data": {"id": "evt_0408", "created": 1792793139853, "type": "session.agent.selected", "location": {"directory": "$LAB/work/sw"}, "data": {"sessionID": "ses_0405", "agent": "plan"}, "durable": {"aggregateID": "ses_0405", "seq": 2, "version": 1}}}
+{"data": {"id": "evt_0409", "created": 1792793139981, "type": "mcp.status.changed", "location": {"directory": "$LAB/work/sw"}, "data": {"server": "agentmemory"}}}
+{"data": {"id": "evt_0410", "created": 1792793139984, "type": "integration.updated", "location": {"directory": "$LAB/work/sw"}, "data": {}}}
+{"data": {"id": "evt_0411", "created": 1792793139990, "type": "provider.updated", "location": {"directory": "$LAB/work/sw"}, "data": {}}}
+{"data": {"id": "evt_0412", "created": 1792793140000, "type": "model.updated", "location": {"directory": "$LAB/work/sw"}, "data": {}}}
+{"data": {"id": "evt_0413", "created": 1792793140003, "type": "agent.updated", "location": {"directory": "$LAB/work/sw"}, "data": {}}}
+{"data": {"id": "evt_0414", "created": 1792793140005, "type": "command.updated", "location": {"directory": "$LAB/work/sw"}, "data": {}}}
+{"data": {"id": "evt_0415", "created": 1792793140007, "type": "skill.updated", "location": {"directory": "$LAB/work/sw"}, "data": {}}}
+{"data": {"id": "evt_0416", "created": 1792793140011, "type": "websearch.updated", "location": {"directory": "$LAB/work/sw"}, "data": {}}}
+{"data": {"id": "evt_0417", "created": 1792793140032, "type": "reference.updated", "location": {"directory": "$LAB/work/sw"}, "data": {}}}
+{"data": {"id": "evt_0418", "created": 1792793140034, "type": "plugin.updated", "location": {"directory": "$LAB/work/sw"}, "data": {}}}
+{"data": {"id": "evt_0419", "created": 1792793153092, "type": "mcp.status.changed", "location": {"directory": "$LAB/work/int"}, "data": {"server": "agentmemory"}}}

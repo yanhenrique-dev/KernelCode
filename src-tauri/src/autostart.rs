@@ -1,0 +1,292 @@
+//! Start KernelCode with the desktop session.
+//!
+//! Writes the XDG autostart entry that every Linux desktop reads at login
+//! (`$XDG_CONFIG_HOME/autostart`). It is the same mechanism as the desktop
+//! file in the applications menu, so it works on KDE, GNOME and the smaller
+//! environments without pulling in a plugin.
+
+use std::path::{Path, PathBuf};
+
+use crate::desktop_integration::{quote_exec, APP_NAME, ICON_NAME};
+use crate::error::AppResult;
+use serde::Serialize;
+
+const FILE_NAME: &str = "com.kernelcode.desktop";
+const COMMENT: &str = "Desktop GUI for OpenCode sessions";
+const MINIMIZED_FLAG: &str = "--minimized";
+const ENABLED_LINE: &str = "X-GNOME-Autostart-enabled=true";
+
+fn autostart_dir() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("XDG_CONFIG_HOME") {
+        let path = PathBuf::from(path);
+        if path.is_absolute() {
+            return Some(path.join("autostart"));
+        }
+    }
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config/autostart"))
+}
+
+/// The file that starts this build again.
+///
+/// Inside an AppImage `current_exe` points at the mounted copy under /tmp;
+/// `$APPIMAGE` is the file the user actually launched.
+fn launch_command() -> Option<String> {
+    if let Some(appimage) = std::env::var_os("APPIMAGE") {
+        let path = appimage.to_string_lossy().into_owned();
+        if !path.is_empty() {
+            return Some(path);
+        }
+    }
+    std::env::current_exe()
+        .ok()
+        .map(|path| path.to_string_lossy().into_owned())
+}
+
+fn entry_text(exec: &str, minimized: bool) -> String {
+    let exec = if minimized {
+        format!("{exec} {MINIMIZED_FLAG}")
+    } else {
+        exec.to_string()
+    };
+    format!(
+        "[Desktop Entry]\n\
+         Type=Application\n\
+         Name={APP_NAME}\n\
+         Comment={COMMENT}\n\
+         Exec={exec}\n\
+         Icon={ICON_NAME}\n\
+         Terminal=false\n\
+         StartupNotify=false\n\
+         {ENABLED_LINE}\n"
+    )
+}
+
+fn exec_lines(dir: &Path) -> Vec<String> {
+    std::fs::read_to_string(dir.join(FILE_NAME))
+        .map(|text| {
+            text.lines()
+                .filter_map(|line| line.strip_prefix("Exec=").map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn enabled_in(dir: &Path, exec: &str) -> bool {
+    let Some(quoted) = quote_exec(exec) else {
+        return false;
+    };
+    let plain = format!("Exec={quoted}");
+    std::fs::read_to_string(dir.join(FILE_NAME))
+        .map(|text| {
+            text.lines()
+                .any(|line| line == plain || line == format!("{plain} {MINIMIZED_FLAG}"))
+        })
+        .unwrap_or(false)
+}
+
+fn minimized_in(dir: &Path, exec: &str) -> bool {
+    let Some(quoted) = quote_exec(exec) else {
+        return false;
+    };
+    exec_lines(dir)
+        .iter()
+        .any(|line| line == &format!("{quoted} {MINIMIZED_FLAG}"))
+}
+
+fn set_in(dir: &Path, exec: &str, enabled: bool, minimized: bool) -> std::io::Result<()> {
+    let path = dir.join(FILE_NAME);
+    if !enabled {
+        return match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error),
+        };
+    }
+    let quoted = quote_exec(exec)
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad exec path"))?;
+    std::fs::create_dir_all(dir)?;
+    // Write beside the target and rename so a crash cannot leave a half file
+    // that the login session would try to run. The temp name is unique and
+    // created with create_new, so a planted symlink cannot redirect the write.
+    let temporary = dir.join(format!(
+        ".{FILE_NAME}.{}.tmp",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let result = (|| -> std::io::Result<()> {
+        use std::io::Write;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        let mut file = options.open(&temporary)?;
+        file.write_all(entry_text(&quoted, minimized).as_bytes())?;
+        drop(file);
+        std::fs::rename(&temporary, &path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    result
+}
+
+/// Rewrites our enabled entry when this build moved. The minimized choice is
+/// read from the existing `Exec` line; an entry that is already current,
+/// disabled, or absent is left untouched.
+#[cfg(target_os = "linux")]
+fn refresh_in(dir: &Path, exec: &str) -> std::io::Result<bool> {
+    let path = dir.join(FILE_NAME);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(false);
+    };
+    if enabled_in(dir, exec) || !text.lines().any(|line| line == ENABLED_LINE) {
+        return Ok(false);
+    }
+    let minimized = exec_lines(dir)
+        .iter()
+        .any(|line| line.trim_end().ends_with(MINIMIZED_FLAG));
+    set_in(dir, exec, true, minimized)?;
+    Ok(true)
+}
+
+/// Startup refresh on Linux. A moved AppImage leaves the XDG entry pointing at
+/// the old executable, which makes autostart look switched off even though the
+/// user never disabled it.
+#[cfg(target_os = "linux")]
+pub(crate) fn init() {
+    if let (Some(dir), Some(exec)) = (autostart_dir(), launch_command()) {
+        if let Err(error) = refresh_in(&dir, &exec) {
+            eprintln!("KernelCode: could not refresh the autostart entry: {error}");
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutostartStatus {
+    enabled: bool,
+    minimized: bool,
+}
+
+#[tauri::command]
+pub fn autostart_status() -> AutostartStatus {
+    match (autostart_dir(), launch_command()) {
+        (Some(dir), Some(exec)) => AutostartStatus {
+            enabled: enabled_in(&dir, &exec),
+            minimized: minimized_in(&dir, &exec),
+        },
+        _ => AutostartStatus {
+            enabled: false,
+            minimized: false,
+        },
+    }
+}
+
+#[tauri::command]
+pub fn autostart_set(enabled: bool, minimized: bool) -> AppResult<()> {
+    let (Some(dir), Some(exec)) = (autostart_dir(), launch_command()) else {
+        return Err("The autostart directory is unavailable".into());
+    };
+    set_in(&dir, &exec, enabled, minimized).map_err(|error| error.to_string().into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "kernelcode-autostart-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn writes_an_entry_that_starts_the_same_file() {
+        let dir = temp_dir("write");
+        set_in(&dir, "/opt/KernelCode.AppImage", true, false).unwrap();
+        let text = std::fs::read_to_string(dir.join(FILE_NAME)).unwrap();
+        assert!(text.starts_with("[Desktop Entry]\n"));
+        assert!(text.contains("Type=Application\n"));
+        assert!(text.contains("Exec=\"/opt/KernelCode.AppImage\"\n"));
+        assert!(text.contains("X-GNOME-Autostart-enabled=true\n"));
+        assert!(enabled_in(&dir, "/opt/KernelCode.AppImage"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reports_disabled_when_the_program_moved() {
+        let dir = temp_dir("moved");
+        set_in(&dir, "/old/KernelCode.AppImage", true, false).unwrap();
+        assert!(!enabled_in(&dir, "/new/KernelCode.AppImage"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn removing_the_entry_is_idempotent() {
+        let dir = temp_dir("remove");
+        set_in(&dir, "/opt/KernelCode.AppImage", true, false).unwrap();
+        set_in(&dir, "/opt/KernelCode.AppImage", false, false).unwrap();
+        assert!(!dir.join(FILE_NAME).exists());
+        set_in(&dir, "/opt/KernelCode.AppImage", false, false).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn writes_the_minimized_flag_and_reads_it_back() {
+        let dir = temp_dir("minimized");
+        set_in(&dir, "/opt/KernelCode.AppImage", true, true).unwrap();
+        let text = std::fs::read_to_string(dir.join(FILE_NAME)).unwrap();
+        assert!(text.contains("Exec=\"/opt/KernelCode.AppImage\" --minimized\n"));
+        assert!(text.contains(COMMENT));
+        assert!(enabled_in(&dir, "/opt/KernelCode.AppImage"));
+        assert!(minimized_in(&dir, "/opt/KernelCode.AppImage"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn quotes_paths_with_spaces_and_percent_signs() {
+        let dir = temp_dir("spaces");
+        set_in(&dir, "/home/u/My Apps/100%.AppImage", true, false).unwrap();
+        let text = std::fs::read_to_string(dir.join(FILE_NAME)).unwrap();
+        assert!(text.contains("Exec=\"/home/u/My Apps/100%%.AppImage\""));
+        assert!(enabled_in(&dir, "/home/u/My Apps/100%.AppImage"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn refreshes_a_moved_entry_and_keeps_it_minimized() {
+        let dir = temp_dir("refresh");
+        set_in(&dir, "/old/KernelCode.AppImage", true, true).unwrap();
+        assert!(refresh_in(&dir, "/new/KernelCode.AppImage").unwrap());
+        assert!(enabled_in(&dir, "/new/KernelCode.AppImage"));
+        assert!(minimized_in(&dir, "/new/KernelCode.AppImage"));
+        let text = std::fs::read_to_string(dir.join(FILE_NAME)).unwrap();
+        assert!(!text.contains("/old/KernelCode.AppImage"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn refresh_leaves_a_current_entry_alone() {
+        let dir = temp_dir("refresh-current");
+        set_in(&dir, "/opt/KernelCode.AppImage", true, false).unwrap();
+        let before = std::fs::read_to_string(dir.join(FILE_NAME)).unwrap();
+        assert!(!refresh_in(&dir, "/opt/KernelCode.AppImage").unwrap());
+        assert_eq!(
+            std::fs::read_to_string(dir.join(FILE_NAME)).unwrap(),
+            before
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn refresh_does_not_turn_autostart_back_on() {
+        let dir = temp_dir("refresh-off");
+        assert!(!refresh_in(&dir, "/opt/KernelCode.AppImage").unwrap());
+        assert!(!dir.join(FILE_NAME).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

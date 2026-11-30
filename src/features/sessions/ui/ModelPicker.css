@@ -1,0 +1,73 @@
+/* Effort pill state effect ("flux"): while the pill's current value is
+   "ultra" or "max", two tinted radial blobs drift behind the content. This is
+   a selection state, not a hover reaction: it runs as long as the value stays
+   on those tiers and disappears for none/minimal/low/medium/high. */
+
+.codex-effort-flux {
+  /* The button must be the containing block: without this the ::before below
+     anchors to the toolbar and paints a wide band across it. */
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  /* Static definition ring so the state reads between animation frames. */
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--codex-effort-color) 35%, transparent);
+}
+
+.codex-effort-flux[data-effort-tone="ultra"] {
+  --codex-effort-color: #a855f7;
+}
+
+.codex-effort-flux[data-effort-tone="max"] {
+  --codex-effort-color: #f4b942;
+}
+
+.codex-effort-flux > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* The effort gauge is the pill's leading icon; tint it like the flow. */
+.codex-effort-flux > svg:first-child {
+  color: var(--codex-effort-color);
+}
+
+.codex-effort-flux::before {
+  content: "";
+  position: absolute;
+  inset: -45%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      42% 95% at 28% 50%,
+      color-mix(in srgb, var(--codex-effort-color) 42%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      42% 95% at 74% 50%,
+      color-mix(in srgb, var(--codex-effort-color) 26%, transparent),
+      transparent 72%
+    );
+  animation: codex-effort-flux-flow 4200ms ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+@keyframes codex-effort-flux-flow {
+  from {
+    transform: translateX(-14%) scale(1.05);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateX(14%) scale(1.18);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .codex-effort-flux::before {
+    animation: none;
+    opacity: 0.55;
+    will-change: auto;
+  }
+}

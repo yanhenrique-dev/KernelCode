@@ -1,0 +1,253 @@
+{
+  "version": 2,
+  "skills": {
+    "accessibility": {
+      "source": "danielteles/awesome-agent-skills",
+      "commit": "2b817480020ca1457f3c93b3509880f932a3cd01",
+      "sourceType": "github",
+      "skillPath": "skills/accessibility/SKILL.md",
+      "computedHash": "325a2c23fc471037f0477759d09634b9d363b4fb9258756c4f3b0d59cb85e66a",
+      "installMode": "copy"
+    },
+    "angular": {
+      "source": "danielteles/awesome-agent-skills",
+      "commit": "2b817480020ca1457f3c93b3509880f932a3cd01",
+      "sourceType": "github",
+      "skillPath": "skills/angular/SKILL.md",
+      "computedHash": "6650c8d37bd6945c4d561c8c414ddbc956b5e33d44f5d383610102ddfbba29e3",
+      "installMode": "copy"
+    },
+    "architecture-and-design": {
+      "source": "danielteles/awesome-agent-skills",
+      "commit": "2b817480020ca1457f3c93b3509880f932a3cd01",
+      "sourceType": "github",
+      "skillPath": "skills/architecture-and-design/SKILL.md",
+      "computedHash": "53a1f96c6657da586c01b8421e32ee2d65979874f6a99401392b672b0127cc29",
+      "installMode": "copy"
+    },
+    "brainstorming": {
+      "source": "obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "sourceType": "github",
+      "skillPath": "skills/brainstorming/SKILL.md",
+      "computedHash": "a7424777b7f81e3eb9b4556d29fe233553736d8255780d3e1feea190fef61fef",
+      "installMode": "copy"
+    },
+    "clean-architecture-review": {
+      "source": "Noorkhalel/saas-ai-skills",
+      "commit": "d4299f1d51365adc7731c09ea19d8567244ef54e",
+      "sourceType": "github",
+      "skillPath": "skills/clean-architecture-review/SKILL.md",
+      "computedHash": "d583a27c888a2d7de40307195c467a9f9d934eef5dd417fbf717c3c5aa59ef4f",
+      "installMode": "copy"
+    },
+    "clean-code": {
+      "source": "squall-chua/skills",
+      "commit": "557ee1a10571f7c0a6d7cfab088320ce4f4eea8c",
+      "sourceType": "github",
+      "skillPath": "skills/quality/clean-code/SKILL.md",
+      "computedHash": "15ef639d04d2d9e9b8c6acb7054eb3f5b0100f7dce1a7e7708bbaa0bf534a5ff",
+      "installMode": "copy"
+    },
+    "code-simplification": {
+      "source": "addyosmani/agent-skills",
+      "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+      "sourceType": "github",
+      "skillPath": "skills/code-simplification/SKILL.md",
+      "computedHash": "48e59225ea45232623e47d35d4ac6028fb2f37a9fbbc0563313d67bab448f664",
+      "installMode": "copy"
+    },
+    "component-api-design": {
+      "source": "danielteles/awesome-agent-skills",
+      "commit": "2b817480020ca1457f3c93b3509880f932a3cd01",
+      "sourceType": "github",
+      "skillPath": "skills/component-api-design/SKILL.md",
+      "computedHash": "c332ccd7adfed0768d7a31feeb932e548ceae7426349fe3f0c041dfc127a8e45",
+      "installMode": "copy"
+    },
+    "core-typescript": {
+      "source": "danielteles/awesome-agent-skills",
+      "commit": "2b817480020ca1457f3c93b3509880f932a3cd01",
+      "sourceType": "github",
+      "skillPath": "skills/core-typescript/SKILL.md",
+      "computedHash": "c79953c37b5b842dd7f801c3a8b22eadf865568a0cf5c537155bde3207ac2ec3",
+      "installMode": "copy"
+    },
+    "dispatching-parallel-agents": {
+      "source": "obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "sourceType": "github",
+      "skillPath": "skills/dispatching-parallel-agents/SKILL.md",
+      "computedHash": "d799e464fdfb0edc80b3b7ad7cce03e64ee07fc5db231c988688a81438503659",
+      "installMode": "copy"
+    },
+    "e2e-testing": {
+      "source": "danielteles/awesome-agent-skills",
+      "commit": "2b817480020ca1457f3c93b3509880f932a3cd01",
+      "sourceType": "github",
+      "skillPath": "skills/e2e-testing/SKILL.md",
+      "computedHash": "36f4b49f84f3839f1e224aaf272413597465fc992ededde3d673d58252862e1e",
+      "installMode": "copy"
+    },
+    "executing-plans": {
+      "source": "obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "sourceType": "github",
+      "skillPath": "skills/executing-plans/SKILL.md",
+      "computedHash": "58b364f6e3f64602c7cfd0b34ceaad9de95d41fe7e4b46b274843ba19fc01ccc",
+      "installMode": "copy"
+    },
+    "finishing-a-development-branch": {
+      "source": "obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "sourceType": "github",
+      "skillPath": "skills/finishing-a-development-branch/SKILL.md",
+      "computedHash": "7e24d821d45b8f10773edd9f1a4be2fac90eedae4f8fc8e70e34e27e44d3f3c0",
+      "installMode": "copy"
+    },
+    "frontend-code-review": {
+      "source": "danielteles/awesome-agent-skills",
+      "commit": "2b817480020ca1457f3c93b3509880f932a3cd01",
+      "sourceType": "github",
+      "skillPath": "skills/frontend-code-review/SKILL.md",
+      "computedHash": "c5b89cd7b0d975770a017e42033fd366dc54db6090a7ca1fb093d9faa99589d7",
+      "installMode": "copy"
+    },
+    "i18n-and-localization": {
+      "source": "danielteles/awesome-agent-skills",
+      "commit": "2b817480020ca1457f3c93b3509880f932a3cd01",
+      "sourceType": "github",
+      "skillPath": "skills/i18n-and-localization/SKILL.md",
+      "computedHash": "6d2101f6599fad167a7d14566c02145d9cc55f5abd8b16a925f5ced2749349ac",
+      "installMode": "copy"
+    },
+    "react": {
+      "source": "danielteles/awesome-agent-skills",
+      "commit": "2b817480020ca1457f3c93b3509880f932a3cd01",
+      "sourceType": "github",
+      "skillPath": "skills/react/SKILL.md",
+      "computedHash": "df70951ac7793e3c0ced6e138102b3f802bc2db971394f193a16467f600e5f8b",
+      "installMode": "copy"
+    },
+    "receiving-code-review": {
+      "source": "obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "sourceType": "github",
+      "skillPath": "skills/receiving-code-review/SKILL.md",
+      "computedHash": "528d336858d6f7d22cfcb887a249409ce682cb7d37a939cb15a82f2576a35876",
+      "installMode": "copy"
+    },
+    "requesting-code-review": {
+      "source": "obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "sourceType": "github",
+      "skillPath": "skills/requesting-code-review/SKILL.md",
+      "computedHash": "32bcc25e8c3315d0150f646ee0067c9d4bfbc7719c34012db9c202e17cce8a14",
+      "installMode": "copy"
+    },
+    "review-codebase-architecture": {
+      "source": "legout/skills",
+      "commit": "f22c6454ce32b98cfb06a3744912b46a9f8bc689",
+      "sourceType": "github",
+      "skillPath": "skills/workflow/review-codebase-architecture/SKILL.md",
+      "computedHash": "2c95a049865197e04918bea6680f51912391c5105710aeb717030a697f3f8127",
+      "installMode": "copy"
+    },
+    "rust-code-review": {
+      "source": "full-stack-skills/rust-skills",
+      "commit": "b8a6af74af28ee86b8cbbbc3075cde0b31a5155e",
+      "sourceType": "github",
+      "skillPath": "skills/rust-code-review/SKILL.md",
+      "computedHash": "ed59eaaf2fa73c9b0e0ce25d6cd2275feda9f1a25321d0896ecf01cbbeb73322",
+      "installMode": "copy"
+    },
+    "sota-rust": {
+      "source": "martinholovsky/SOTA-skills",
+      "commit": "5ba67382f1ac6971ced9a4cdacb23713fb398353",
+      "sourceType": "github",
+      "skillPath": "skills/sota-rust/SKILL.md",
+      "computedHash": "24d769c0daa049e977afd2d5cb6efc07a66b2940c7078b65764b9bde7c313101",
+      "installMode": "copy"
+    },
+    "styling-and-design-tokens": {
+      "source": "danielteles/awesome-agent-skills",
+      "commit": "2b817480020ca1457f3c93b3509880f932a3cd01",
+      "sourceType": "github",
+      "skillPath": "skills/styling-and-design-tokens/SKILL.md",
+      "computedHash": "d6460ef46daafbc35a946f1322bbbc2ebc1f7e8337ec71d04c6d3a4c9dd1cb14",
+      "installMode": "copy"
+    },
+    "subagent-driven-development": {
+      "source": "obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "sourceType": "github",
+      "skillPath": "skills/subagent-driven-development/SKILL.md",
+      "computedHash": "da0ad5e635b6ff70c2b6dbf25e51ae6ca1cad6beebfc61a791195675468c492e",
+      "installMode": "copy"
+    },
+    "systematic-debugging": {
+      "source": "obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "sourceType": "github",
+      "skillPath": "skills/systematic-debugging/SKILL.md",
+      "computedHash": "79ff0583175346e39431b0dc713b223edd1bd7a7ea2b6c8b78b2fb9a3fed6782",
+      "installMode": "copy"
+    },
+    "test-driven-development": {
+      "source": "obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "sourceType": "github",
+      "skillPath": "skills/test-driven-development/SKILL.md",
+      "computedHash": "2782702b2cf69ace085ed30d067b6f8bfd2d777ad51770fc5bdae9cb5c1b5c04",
+      "installMode": "copy"
+    },
+    "test-quality": {
+      "source": "danielteles/awesome-agent-skills",
+      "commit": "2b817480020ca1457f3c93b3509880f932a3cd01",
+      "sourceType": "github",
+      "skillPath": "skills/test-quality/SKILL.md",
+      "computedHash": "4b3fc07554fc98ef1334a225d409664da31ef2e0db6618c151c1587a17612f06",
+      "installMode": "copy"
+    },
+    "ui-code-review": {
+      "source": "itsoltech/agents",
+      "commit": "d1832b5b356033050a96cc05425d2851ed44a436",
+      "sourceType": "github",
+      "skillPath": "plugins/itsolpowers/skills/ui-code-review/SKILL.md",
+      "computedHash": "2f28a04e4a74248ded776488c937b9723d35c92b598835c2caa15e12b6fb7bf1",
+      "installMode": "copy"
+    },
+    "verification-before-completion": {
+      "source": "obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "sourceType": "github",
+      "skillPath": "skills/verification-before-completion/SKILL.md",
+      "computedHash": "09b0e3a4689c1c38a3b8fc6ef57a1d4165aa33c0013d546dbde9dd348941a319",
+      "installMode": "copy"
+    },
+    "vue": {
+      "source": "danielteles/awesome-agent-skills",
+      "commit": "2b817480020ca1457f3c93b3509880f932a3cd01",
+      "sourceType": "github",
+      "skillPath": "skills/vue/SKILL.md",
+      "computedHash": "43da0e99b74d875fd15a791a9cd796e12abd57461f11250835605aa8da7590f6",
+      "installMode": "copy"
+    },
+    "web-performance": {
+      "source": "danielteles/awesome-agent-skills",
+      "commit": "2b817480020ca1457f3c93b3509880f932a3cd01",
+      "sourceType": "github",
+      "skillPath": "skills/web-performance/SKILL.md",
+      "computedHash": "55f139e8197381451868c4a4d41769b249470e3432bf8d9ae672fd219a954d84",
+      "installMode": "copy"
+    },
+    "writing-plans": {
+      "source": "obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "sourceType": "github",
+      "skillPath": "skills/writing-plans/SKILL.md",
+      "computedHash": "ef082ddb5354d736059397133b3682e8a0c85c57906affe47c9da354cbb7c91e",
+      "installMode": "copy"
+    }
+  }
+}

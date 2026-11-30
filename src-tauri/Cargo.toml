@@ -1,0 +1,55 @@
+[package]
+name = "kernelcode"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "KernelCode — a desktop GUI for OpenCode sessions"
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "kernelcode_lib"
+# Desktop-only: the binary links the rlib. The Tauri mobile targets (staticlib,
+# cdylib) would only add build artifacts and link time here.
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-opener = "2"
+open = "5.4.1"
+serde.workspace = true
+serde_json.workspace = true
+jsonc-parser.workspace = true
+tokio = { version = "1", features = ["sync", "time"] }
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+base64 = "0.22"
+tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }
+rusqlite = { version = "0.40.2", features = ["bundled", "hooks", "backup"], default-features = false }
+ureq = { version = "2.12.1", default-features = false, features = ["tls", "gzip"] }
+url = "2.5"
+time = { version = "0.3", features = ["parsing"] }
+tauri-plugin-process = "2"
+png = "0.18"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+webp = { version = "0.3", default-features = false }
+rodio = { version = "0.23", default-features = false, features = ["playback", "wav"] }
+
+libc = "0.2"
+notify-rust = "4.18"
+zbus = "5"
+tauri-plugin-window-state = "2.4.1"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+wayland-client = { version = "0.31", features = ["system"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+gtk = { version = "0.18", features = ["v3_24"] }
+webkit2gtk-sys = "2.0"
+notify = "8.2.0"

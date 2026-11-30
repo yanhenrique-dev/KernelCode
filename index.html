@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/kernelcode.png" />
+    <title>KernelCode</title>
+    <script>
+      (function () {
+        try {
+          var root = document.documentElement;
+          // When the loading cover first appeared: the boot fade measures the
+          // minimum time the loader stays up from here.
+          root.dataset.bootAt = String(performance.now());
+          function g(key) {
+            return localStorage.getItem("kernelcode." + key);
+          }
+          var hue = g("themeHue");
+          var sat = g("themeSaturation");
+          var darkLightness = g("themeDarkLightness");
+          var opacity = g("sidebarOpacity");
+          if (hue != null) {
+            var h = Math.max(0, Math.min(360, Number(hue) || 0));
+            root.style.setProperty("--theme-hue", String(h));
+          }
+          if (sat != null) {
+            var s = Math.max(0, Math.min(100, Number(sat) || 0));
+            root.style.setProperty("--theme-saturation", s + "%");
+          }
+          if (darkLightness != null) {
+            var l = Math.max(0, Math.min(30, Number(darkLightness) || 0));
+            root.style.setProperty("--theme-dark-lightness", l + "%");
+          }
+          if (opacity != null) {
+            var o = Math.max(0.15, Math.min(1, Number(opacity) || 0.85));
+            root.style.setProperty("--sidebar-opacity", String(o));
+          }
+          var scheme = g("colorScheme");
+          if (scheme === "system") {
+            scheme = window.matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark";
+          }
+          if (scheme === "light") {
+            root.classList.add("theme-light");
+          }
+          var bodyGlass = g("bodyGlass");
+          if (bodyGlass == null || bodyGlass === "1" || bodyGlass === "true") {
+            root.classList.add("glass-body");
+          }
+          var isMac =
+            typeof navigator !== "undefined" &&
+            /Mac|iPhone|iPad/.test(navigator.platform);
+          if (isMac) {
+            root.classList.add("is-mac");
+          }
+        } catch (_) {}
+      })();
+    </script>
+    <style>
+      :root {
+        --theme-hue: 240;
+        --theme-saturation: 0%;
+        --theme-dark-lightness: 9%;
+        --sidebar-opacity: 0.85;
+        --background-lightness: var(--theme-dark-lightness);
+        --color-background-base: hsl(
+          var(--theme-hue) var(--theme-saturation) var(--background-lightness)
+        );
+      }
+
+      html.theme-light {
+        --background-lightness: 97%;
+      }
+
+      html,
+      body,
+      #boot-splash {
+        margin: 0;
+        background: var(--color-background-base);
+      }
+
+      :root { --boot-text: rgba(255, 255, 255, 0.45); }
+      html.theme-light { --boot-text: rgba(0, 0, 0, 0.45); }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      /* Opaque cover until React paints. The logo is in HTML so it is
+         visible during the Dock bounce, before the bundle runs. */
+      #boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        /* Block stray clicks while nothing interactive is mounted. */
+        pointer-events: auto;
+        opacity: 1;
+        transition:
+          opacity 180ms ease,
+          transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      #boot-splash.boot-fail {
+        pointer-events: auto;
+        overflow: auto;
+        align-items: center;
+      }
+
+      /* The app is ready: let the UI show through while the loader leaves. */
+      #boot-splash.boot-splash-out {
+        opacity: 0;
+        transform: scale(1.04);
+      }
+
+      #boot-splash .boot-loader {
+        width: 96px;
+        height: 96px;
+        /* The app mark. On light surfaces the ring flips dark so it stays
+           visible; it is the same drawing, not a separate loader. */
+        background: url("/kernelcode.png") center / contain no-repeat;
+      }
+
+      html.theme-light #boot-splash .boot-loader {
+        background-image: url("/kernelcode-light.png");
+      }
+
+      #boot-splash .boot-status {
+        max-width: min(80vw, 420px);
+        text-align: center;
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.4;
+        letter-spacing: 0.01em;
+        color: var(--boot-text);
+      }
+
+      #boot-splash .boot-progress {
+        width: 128px;
+        height: 3px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--boot-text) 24%, transparent);
+      }
+
+      #boot-splash .boot-progress > span {
+        display: block;
+        width: 45%;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--accent, #4da3f5);
+        box-shadow: 0 0 10px
+          color-mix(in srgb, var(--accent, #4da3f5) 45%, transparent);
+        animation: boot-progress 1.4s ease-in-out infinite;
+      }
+
+      @keyframes boot-progress {
+        0% {
+          transform: translateX(-110%);
+        }
+        100% {
+          transform: translateX(240%);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #boot-splash {
+          transition: opacity 180ms ease;
+        }
+        #boot-splash.boot-splash-out {
+          transform: none;
+        }
+        #boot-splash .boot-progress > span {
+          width: 100%;
+          opacity: 0.35;
+          animation: none;
+        }
+      }
+
+      #boot-splash .boot-fail-card {
+        max-width: 480px;
+        padding: 20px 22px;
+        border: 1px solid color-mix(in srgb, var(--boot-text) 40%, transparent);
+        border-radius: 12px;
+        background: var(--color-background-base);
+      }
+
+      #boot-splash .boot-fail-card h1 {
+        margin: 0 0 6px;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text, #fff);
+      }
+
+      #boot-splash .boot-fail-card p {
+        margin: 0 0 10px;
+        font-size: 12.5px;
+        line-height: 1.55;
+        color: var(--boot-text);
+      }
+
+      #boot-splash .boot-fail-detail {
+        margin: 0 0 12px;
+        max-height: 180px;
+        overflow: auto;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: color-mix(in srgb, var(--boot-text) 10%, transparent);
+        font-family: ui-monospace, monospace;
+        font-size: 11px;
+        color: var(--boot-text);
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      #boot-splash .boot-fail-actions {
+        display: flex;
+        gap: 8px;
+      }
+
+      #boot-splash .boot-fail-primary {
+        padding: 6px 12px;
+        border: none;
+        border-radius: 8px;
+        background: var(--accent, #4da3f5);
+        color: #fff;
+        font-size: 12px;
+        font-weight: 500;
+      }
+
+      #boot-splash .boot-fail-secondary {
+        padding: 6px 12px;
+        border: 1px solid color-mix(in srgb, var(--boot-text) 40%, transparent);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--boot-text);
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="boot-splash">
+      <div class="boot-loader" aria-hidden="true"></div>
+      <span
+        id="boot-status"
+        role="status"
+        aria-live="polite"
+        class="boot-status"
+      ></span>
+      <div class="boot-progress" aria-hidden="true"><span></span></div>
+    </div>
+    <div id="root"></div>
+    <script>
+      // The elements above exist now. The head script runs before the body,
+      // so it cannot fill them.
+      (function () {
+        try {
+          var locale = (
+            localStorage.getItem("kernelcode.locale") ||
+            navigator.language ||
+            "en"
+          ).toLowerCase();
+          var pt = locale.indexOf("pt") === 0;
+          var status = document.getElementById("boot-status");
+          if (status) {
+            status.textContent = pt
+              ? "Carregando KernelCode"
+              : "Loading KernelCode";
+          }
+        } catch (_) {}
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

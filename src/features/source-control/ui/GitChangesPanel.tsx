@@ -1,0 +1,1252 @@
+import { confirmAction, showError } from "../../../shared/lib/dialogs";
+import { openUrl } from "../../../platform/tauri/opener";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  FileDiff,
+  FolderTree,
+  GitBranch,
+  ListBullet,
+  Loader,
+  Minus,
+  MoreHorizontal,
+  Plus,
+  RefreshCw,
+  Undo2,
+  WandSparkles,
+  X,
+} from "../../../shared/ui/icons";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { Popover } from "../../../shared/ui/Popover";
+import { PaneHeader } from "../../../shared/ui/PaneHeader";
+import { WorkingTreeDiffSurface } from "./workingTreeDiffSurface";
+import {
+  GitHistoryGraph,
+  GraphResizeSash,
+  GRAPH_PANEL_DEFAULT,
+  GRAPH_PANEL_MIN,
+  loadGraphPanelHeight,
+  saveGraphPanelHeight,
+} from "./GitHistoryGraph";
+import {
+  basename,
+  gitCommit,
+  gitDiffIndex,
+  gitDiscardAll,
+  gitDiscardFile,
+  gitHeadMessage,
+  gitPrCreate,
+  gitPull,
+  gitPush,
+  gitRangeContext,
+  gitStageAll,
+  gitStageFile,
+  gitSync,
+  gitUnstageAll,
+  gitUnstageFile,
+  notifyGitChanged,
+  subscribeGitChanged,
+  type GitChangedFile,
+  type GitDiffIndex,
+  type GitFileDiffKind,
+  type GitHistoryCommit,
+} from "../../../platform/tauri/fs";
+import type { HarnessId } from "../../sessions/model/session";
+import { recordInboxSelfActivity } from "../../inbox/model/inboxSelfActivity";
+import {
+  loadChangesView,
+  saveChangesView,
+  type ChangesView,
+} from "../../settings/model/appearance";
+import {
+  generateCommitMessage,
+  generatePrContent,
+} from "../../../integrations/harness";
+import { invalidateWatchedFiles } from "../../files/model/fileWatch";
+import { MOD } from "../../../platform/tauri/platform";
+import { applyProjectDiffStats } from "../hooks/useProjectDiffStats";
+import { useLockOverscroll } from "../../../shared/hooks/useLockOverscroll";
+import { isRemoteProjectPath } from "../../projects/model/recents";
+import { useLocale } from "../../../shared/lib/locale";
+
+
+const GIT_POLL_MS = 2000;
+
+function confirmNative(message: string, okLabel?: string): Promise<boolean> {
+  return confirmAction(message, okLabel ? { okLabel } : {});
+}
+
+let stagedOpen = true;
+let changesOpen = true;
+let graphOpen = true;
+let changesView: ChangesView = loadChangesView();
+/** Folders the user collapsed in tree view, keyed `<kind>:<dir>`. */
+const indexByCwd = new Map<string, GitDiffIndex>();
+
+type AmendTarget = { branch: string | null; head: string | null };
+
+import {
+  GitSyncActions,
+  syncStatusLabel,
+  usePrStatus,
+} from "./GitSyncActions";
+export { GitSyncActions, usePrStatus } from "./GitSyncActions";
+
+import { ChangeList, IconAction } from "./ChangeList";
+export { ChangeList } from "./ChangeList";
+
+type Props = {
+  cwd: string;
+  enabled: boolean;
+  showGraph?: boolean;
+  compactHeader?: boolean;
+  textHarness?: HarnessId;
+  selectedPath?: string;
+  selectedKind?: GitFileDiffKind;
+  selectedSha?: string;
+  onOpenFile: (path: string, kind: GitFileDiffKind, pin?: boolean) => void;
+  onOpenAllChanges: (kind: GitFileDiffKind) => void;
+  onOpenCommit: (commit: GitHistoryCommit, pin?: boolean) => void;
+};
+
+export function GitChangesPanel({
+  cwd,
+  enabled,
+  showGraph = true,
+  compactHeader = false,
+  textHarness,
+  selectedPath,
+  selectedKind,
+  selectedSha,
+  onOpenFile,
+  onOpenAllChanges,
+  onOpenCommit,
+}: Props) {
+  const { t } = useLocale();
+  const { index, reload, error: indexError } = useDiffIndex(cwd, enabled);
+  useEffect(() => {
+    if (!enabled) return;
+    // Opening Changes signals an upcoming review. Warm its optional surface
+    // while the file list loads, so the first file opens during streaming too.
+    void WorkingTreeDiffSurface.preload().catch(() => {});
+  }, [enabled]);
+  const files = index?.files ?? [];
+  const paneRef = useRef<HTMLDivElement>(null);
+  const branchMenuRef = useRef<HTMLButtonElement>(null);
+  const [branchMenuOpen, setBranchMenuOpen] = useState(false);
+  // Shared across the header and the changed-files list so no two Git
+  // mutations ever run against the same checkout at once.
+  const [busy, setBusy] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [graphHeight, setGraphHeight] = useState(loadGraphPanelHeight);
+  const [graphExpanded, setGraphExpanded] = useState(graphOpen);
+  const mutationTimers = useRef(new Set<number>());
+  useEffect(
+    () => () => {
+      for (const id of mutationTimers.current) window.clearTimeout(id);
+      mutationTimers.current.clear();
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!status) return;
+    const timer = window.setTimeout(() => setStatus(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  const canPull = Boolean(index?.remote) && Boolean(index?.upstream);
+
+  const pull = async () => {
+    if (!canPull) return;
+    setStatus(null);
+    setBusy("pull");
+    try {
+      await gitPull(cwd);
+      reload();
+      notifyGitChanged();
+      invalidateWatchedFiles();
+      setStatus(t("git.sync.pull_complete"));
+    } catch (error) {
+      void showError(error);
+    } finally {
+      setBusy(null);
+      setBranchMenuOpen(false);
+    }
+  };
+
+  useLayoutEffect(() => {
+    if (!showGraph) return;
+    const pane = paneRef.current;
+    if (!pane || pane.clientHeight < GRAPH_PANEL_MIN + 160) return;
+    const max = pane.clientHeight - 160;
+    if (graphHeight > max) {
+      setGraphHeight(max);
+      saveGraphPanelHeight(max);
+    }
+  }, [graphHeight, showGraph]);
+
+  if (!cwd || cwd === "~") {
+    return (
+      <p className="px-3 py-2 text-[12px] text-content/50">{t("git.panel.no_project")}</p>
+    );
+  }
+
+  return (
+    <div
+      ref={paneRef}
+      className="flex h-full min-h-0 flex-1 flex-col overflow-hidden"
+    >
+      <PaneHeader compact={compactHeader} role="toolbar" aria-label={t("git.panel.title")}>
+        <span className="shrink-0">{t('git.panel.title')}</span>
+        {/* Keep the live region mounted so its text change is announced. */}
+        <span className="sr-only" role="status" aria-live="polite">
+          {status ?? ""}
+        </span>
+        {status ? (
+          <span
+            aria-hidden
+            className="min-w-0 truncate text-[11px] text-content/50"
+          >
+            {status}
+          </span>
+        ) : null}
+        {index?.branch ? (
+          <div className="relative ml-auto flex min-w-0 items-center gap-2">
+            <span className="flex min-w-0 items-center gap-1 text-[11px] text-content/50">
+              <GitBranch className="size-3 shrink-0" strokeWidth={1.75} />
+              <span className="min-w-0 truncate">{index.branch}</span>
+              {index.ahead > 0 ? (
+                <span className="shrink-0 tabular-nums text-content/40">
+                  ↑{index.ahead}
+                </span>
+              ) : null}
+              {index.behind > 0 ? (
+                <span className="shrink-0 tabular-nums text-content/40">
+                  ↓{index.behind}
+                </span>
+              ) : null}
+            </span>
+            <button
+              ref={branchMenuRef}
+              type="button"
+              aria-haspopup="menu"
+              aria-label={t("git.branch.actions")}
+              aria-expanded={branchMenuOpen}
+              disabled={busy !== null}
+              onClick={() => setBranchMenuOpen((open) => !open)}
+              className="grid size-6 shrink-0 place-items-center rounded-md text-content/50 hover:bg-content/5 hover:text-content disabled:opacity-40 aria-expanded:bg-content/10 aria-expanded:text-content"
+            >
+              {busy === "pull" ? (
+                <Loader className="size-3.5 animate-spin motion-reduce:animate-none" strokeWidth={1.75} />
+              ) : (
+                <MoreHorizontal className="size-4" strokeWidth={2} />
+              )}
+            </button>
+            <Popover
+              open={branchMenuOpen}
+              anchor={branchMenuRef}
+              align="end"
+              onDismiss={() => setBranchMenuOpen(false)}
+              role="menu"
+              aria-label={t("git.branch.actions")}
+              className="min-w-36 p-1"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                disabled={busy !== null || !canPull}
+                title={
+                  canPull
+                    ? undefined
+                    : t("git.sync.needs_upstream")
+                }
+                onClick={() => void pull()}
+                className="flex h-7 w-full items-center gap-2 rounded-lg px-2 text-left text-[12px] text-content hover:bg-content/10 disabled:opacity-40"
+              >
+                {busy === "pull" ? (
+                  <Loader
+                    className="size-3.5 animate-spin motion-reduce:animate-none"
+                    strokeWidth={1.75}
+                  />
+                ) : (
+                  <RefreshCw className="size-3.5" strokeWidth={1.75} />
+                )}
+                {busy === "pull" ? t("git.sync.pulling") : t("git.sync.pull")}
+              </button>
+            </Popover>
+          </div>
+        ) : (
+          <span className="ml-auto" />
+        )}
+      </PaneHeader>
+      <ChangedFiles
+        cwd={cwd}
+        textHarness={textHarness}
+        index={index}
+        error={indexError}
+        files={files}
+        selected={selectedPath}
+        selectedKind={selectedKind}
+        enabled={enabled}
+        fill
+        busy={busy}
+        setBusy={setBusy}
+        onOpenFile={onOpenFile}
+        onOpenAllChanges={onOpenAllChanges}
+        onMutated={(paths) => {
+          reload();
+          notifyGitChanged();
+          invalidateWatchedFiles(paths);
+          const timer = window.setTimeout(() => {
+            mutationTimers.current.delete(timer);
+            invalidateWatchedFiles(paths);
+          }, 150);
+          mutationTimers.current.add(timer);
+        }}
+      />
+      {showGraph ? (
+        <>
+          {graphExpanded ? (
+            <GraphResizeSash
+              height={graphHeight}
+              onHeightPaint={setGraphHeight}
+              onHeightCommit={(next) => {
+                setGraphHeight(next);
+                saveGraphPanelHeight(next);
+              }}
+              maxHeight={() => {
+                const pane = paneRef.current;
+                if (!pane) return GRAPH_PANEL_DEFAULT * 2;
+                return Math.max(GRAPH_PANEL_MIN, pane.clientHeight - 160);
+              }}
+            />
+          ) : null}
+          <div
+            className={`shrink-0 overflow-hidden border-t border-stroke ${
+              graphExpanded ? "min-h-0" : "h-7"
+            }`}
+            style={graphExpanded ? { height: graphHeight } : undefined}
+          >
+            <GitHistoryGraph
+              cwd={cwd}
+              enabled={enabled}
+              expanded={graphExpanded}
+              selectedSha={selectedSha}
+              onToggleExpanded={() => {
+                graphOpen = !graphExpanded;
+                setGraphExpanded(graphOpen);
+              }}
+              onOpenCommit={onOpenCommit}
+            />
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function ChangedFiles({
+  cwd,
+  textHarness,
+  index,
+  error,
+  files,
+  selected,
+  selectedKind,
+  enabled,
+  fill,
+  busy,
+  setBusy,
+  onOpenFile,
+  onOpenAllChanges,
+  onMutated,
+}: {
+  cwd: string;
+  textHarness?: HarnessId;
+  index: GitDiffIndex | null;
+  error: string | null;
+  files: GitChangedFile[];
+  selected?: string;
+  selectedKind?: GitFileDiffKind;
+  enabled: boolean;
+  fill: boolean;
+  busy: string | null;
+  setBusy: (value: string | null) => void;
+  onOpenFile: (path: string, kind: GitFileDiffKind, pin?: boolean) => void;
+  onOpenAllChanges: (kind: GitFileDiffKind) => void;
+  onMutated: (paths?: string[]) => void;
+}) {
+  const { t } = useLocale();
+  const lockOverscroll = useLockOverscroll<HTMLDivElement>();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const messageRef = useRef<HTMLTextAreaElement>(null);
+  const generateAbortRef = useRef<AbortController | null>(null);
+  const [message, setMessage] = useState("");
+  const [amendTarget, setAmendTarget] = useState<AmendTarget | null>(null);
+  const amend = amendTarget !== null;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [stagedExpanded, setStagedExpanded] = useState(stagedOpen);
+  const [changesExpanded, setChangesExpanded] = useState(changesOpen);
+  const [view, setView] = useState<ChangesView>(changesView);
+  const { pr, reload: reloadPr } = usePrStatus(cwd, index?.branch);
+  const staged = useMemo(() => files.filter((file) => file.staged), [files]);
+  const unstaged = useMemo(
+    () => files.filter((file) => file.unstaged),
+    [files],
+  );
+  const hasRemote = Boolean(index?.remote);
+  const hasOpenPr = pr?.state === "open";
+  const diverged = (index?.ahead ?? 0) > 0 && (index?.behind ?? 0) > 0;
+  const onDefault =
+    !!index?.branch &&
+    !!index.defaultBranch &&
+    index.branch === index.defaultBranch;
+  const canGenerate = files.length > 0 && !busy && !isRemoteProjectPath(cwd);
+  const canCommit =
+    (staged.length > 0 || amend) && message.trim().length > 0 && !busy;
+  const canCreatePr =
+    hasRemote &&
+    !!index?.branch &&
+    !!index.defaultBranch &&
+    !hasOpenPr &&
+    !onDefault &&
+    !diverged &&
+    files.length === 0 &&
+    (index?.aheadOfDefault ?? 0) > 0 &&
+    (index?.behind ?? 0) === 0;
+  const canViewPr = hasOpenPr && !!pr?.url;
+  const canPublish = hasRemote && !index?.upstream;
+  const canSync =
+    hasRemote &&
+    Boolean(index?.upstream) &&
+    ((index?.ahead ?? 0) > 0 || (index?.behind ?? 0) > 0);
+  const canCommitPush =
+    canCommit && hasRemote && !diverged && (!amend || !index?.headPushed);
+  const canCommitPushPr = canCommitPush && !hasOpenPr && !onDefault;
+  const canEditMessage = !busy;
+  const messageLabel = amend
+    ? t("git.commit.amend_ph", { mod: MOD })
+    : t("git.commit.message_ph", { mod: MOD });
+
+  useEffect(() => {
+    if (!amendTarget) return;
+    if (
+      amendTarget.branch === index?.branch &&
+      amendTarget.head === index?.head
+    ) {
+      return;
+    }
+    setAmendTarget(null);
+    setMessage("");
+  }, [amendTarget, index?.branch, index?.head]);
+  const canOpenMenu = !!index?.branch && !busy;
+
+  useEffect(() => {
+    if (!enabled) return;
+    const el = messageRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [message, enabled]);
+
+  useEffect(
+    () => () => {
+      if (generateAbortRef.current) {
+        generateAbortRef.current.abort();
+        generateAbortRef.current = null;
+        setBusy(null);
+      }
+    },
+    [cwd, setBusy],
+  );
+
+  const toggleView = () => {
+    changesView = view === "tree" ? "list" : "tree";
+    saveChangesView(changesView);
+    setView(changesView);
+  };
+
+  const fail = (error: unknown) => {
+    void showError(error);
+  };
+
+  const recordPrActivity = (number = pr?.number) => {
+    if (!number) return;
+    recordInboxSelfActivity({
+      provider: "github",
+      kind: "pr",
+      number,
+      projectPath: cwd,
+    });
+  };
+
+  const confirmDefault = async (kind: "push" | "pr") => {
+    if (!onDefault || !index?.branch) return true;
+    const branch = index.branch;
+    return confirmNative(
+      t(
+        kind === "pr" ? "git.confirm.pr_default" : "git.confirm.push_default",
+        { branch },
+      ),
+    );
+  };
+
+  const run = async (
+    file: GitChangedFile,
+    action: "stage" | "unstage" | "discard",
+  ) => {
+    if (busy) return;
+    if (action === "discard") {
+      const name = basename(file.relative);
+      const untracked = file.status === "untracked";
+      const ok = await confirmNative(
+        untracked
+          ? t("git.confirm.delete_untracked", { name })
+          : t("git.confirm.discard_file", { name }),
+        untracked ? t("git.confirm.delete_short") : t("git.confirm.discard_label"),
+      );
+      if (!ok) return;
+    }
+    setBusy(file.relative);
+    try {
+      if (action === "stage") await gitStageFile(cwd, file.relative);
+      else if (action === "unstage") await gitUnstageFile(cwd, file.relative);
+      else await gitDiscardFile(cwd, file.relative);
+      onMutated([file.path]);
+    } catch (error) {
+      fail(error);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runAll = async (action: "stage" | "unstage" | "discard") => {
+    if (busy) return;
+    if (action === "discard") {
+      const n = unstaged.length;
+      if (n === 0) return;
+      const only = unstaged[0];
+      const untrackedOnly = n === 1 && only?.status === "untracked";
+      const ok = await confirmNative(
+        untrackedOnly
+          ? t("git.confirm.delete_untracked", {
+              name: basename(only.relative),
+            })
+          : n === 1 && only
+            ? t("git.confirm.discard_file", {
+                name: basename(only.relative),
+              })
+            : t("git.confirm.discard_all", { n }),
+        untrackedOnly ? t("git.confirm.delete_short") : t("git.confirm.discard_label"),
+      );
+      if (!ok) return;
+    }
+    setBusy(action);
+    try {
+      if (action === "stage") await gitStageAll(cwd);
+      else if (action === "unstage") await gitUnstageAll(cwd);
+      else await gitDiscardAll(cwd);
+      onMutated(
+        action === "discard" ? unstaged.map((file) => file.path) : undefined,
+      );
+    } catch (error) {
+      fail(error);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runFolder = async (relative: string, action: "stage" | "unstage") => {
+    if (busy) return;
+    setBusy(`${action}:${relative}`);
+    try {
+      if (action === "stage") await gitStageFile(cwd, relative);
+      else await gitUnstageFile(cwd, relative);
+      onMutated(
+        files
+          .filter((file) => file.relative.startsWith(`${relative}/`))
+          .map((file) => file.path),
+      );
+    } catch (error) {
+      fail(error);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const generate = async () => {
+    if (!canGenerate || generateAbortRef.current) return;
+    const controller = new AbortController();
+    generateAbortRef.current = controller;
+    setBusy("generate");
+    try {
+      const generated = await generateCommitMessage(
+        cwd,
+        textHarness,
+        controller.signal,
+      );
+      if (!controller.signal.aborted) setMessage(generated);
+    } catch (error) {
+      if (!controller.signal.aborted) fail(error);
+    } finally {
+      if (generateAbortRef.current === controller) {
+        generateAbortRef.current = null;
+        setBusy(null);
+      }
+    }
+  };
+
+  const cancelGenerate = () => {
+    generateAbortRef.current?.abort();
+    generateAbortRef.current = null;
+    setBusy(null);
+  };
+
+  const toggleAmend = async () => {
+    setMenuOpen(false);
+    if (amend) {
+      setAmendTarget(null);
+      return;
+    }
+    try {
+      const headMessage = await gitHeadMessage(cwd);
+      if (!message.trim()) setMessage(headMessage);
+      setAmendTarget({
+        branch: index?.branch ?? null,
+        head: index?.head ?? null,
+      });
+    } catch (error) {
+      fail(error);
+    }
+  };
+
+  const confirmAmend = async () => {
+    if (!amend || !index?.headPushed) return true;
+    return confirmNative(
+      t("git.confirm.amend_pushed"),
+      t("git.confirm.amend_label"),
+    );
+  };
+
+  const commit = async (push: boolean, createPr = false) => {
+    if (!canCommit) return;
+    if (
+      (push || createPr) &&
+      !(await confirmDefault(createPr ? "pr" : "push"))
+    ) {
+      return;
+    }
+    if (!(await confirmAmend())) return;
+    setBusy(createPr ? "pr" : "commit");
+    setMenuOpen(false);
+    try {
+      await gitCommit(cwd, message, amend);
+      if (push || createPr) {
+        await gitPush(cwd);
+        recordPrActivity();
+      }
+      setMessage("");
+      setAmendTarget(null);
+      onMutated();
+      if (createPr) {
+        await openCreatedPr();
+        reloadPr();
+      }
+    } catch (error) {
+      fail(error);
+      onMutated();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const sync = async () => {
+    if (!index || !(canSync || canPublish)) return;
+    const pushesCommits = index.ahead > 0;
+    setBusy("sync");
+    try {
+      await gitSync(cwd);
+      if (pushesCommits) recordPrActivity();
+      onMutated();
+      reloadPr();
+    } catch (error) {
+      fail(error);
+      onMutated();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const openCreatedPr = async () => {
+    const content = isRemoteProjectPath(cwd)
+      ? await remotePrContent(cwd)
+      : await generatePrContent(cwd, textHarness);
+    if (!content) throw new Error(t("git.pr.content_error"));
+    const url = await gitPrCreate(
+      cwd,
+      content.title,
+      content.body,
+      content.base,
+      content.head,
+    );
+    const number = Number(/\/pull\/(\d+)(?:[/?#]|$)/.exec(url)?.[1]);
+    if (Number.isInteger(number) && number > 0) recordPrActivity(number);
+    await openUrl(url.trim());
+  };
+
+  const createPr = async () => {
+    if (!canCreatePr) return;
+    if (!(await confirmDefault("pr"))) return;
+    setBusy("pr");
+    try {
+      if ((index?.ahead ?? 0) > 0) await gitPush(cwd);
+      await openCreatedPr();
+      onMutated();
+      reloadPr();
+    } catch (error) {
+      fail(error);
+      onMutated();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <aside
+      className={`flex min-h-0 min-w-0 flex-col ${fill ? "flex-1" : "shrink-0"}`}
+    >
+      <div className="shrink-0 border-b border-stroke p-2">
+        <div className="relative">
+          <textarea
+            ref={messageRef}
+            rows={1}
+            value={message}
+            placeholder={messageLabel}
+            aria-label={messageLabel}
+            disabled={!canEditMessage}
+            onChange={(event) => setMessage(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                (event.metaKey || event.ctrlKey) &&
+                event.key === "Enter" &&
+                canCommit
+              ) {
+                event.preventDefault();
+                void commit(false);
+              }
+            }}
+            className="max-h-40 w-full resize-none overflow-y-auto rounded-md bg-content/10 py-1 pr-8 pl-2 text-[13px] leading-5 text-content outline-none placeholder:text-content/35 disabled:opacity-40"
+          />
+          <button
+            type="button"
+            title={
+              busy === "generate"
+                ? t("git.commit.cancel_generate")
+                : t("git.commit.generate")
+            }
+            aria-label={
+              busy === "generate"
+                ? t("git.commit.cancel_generate")
+                : t("git.commit.generate")
+            }
+            disabled={busy !== "generate" && !canGenerate}
+            onClick={() =>
+              busy === "generate" ? cancelGenerate() : void generate()
+            }
+            className="group absolute top-1 right-1 grid size-5 place-items-center rounded-md bg-content/10 text-content hover:bg-content/20 hover:text-content disabled:opacity-40"
+          >
+            {busy === "generate" ? (
+              <>
+                <Loader
+                  className="size-3.5 animate-spin motion-reduce:animate-none group-hover:hidden group-focus-visible:hidden"
+                  strokeWidth={1.75}
+                />
+                <X
+                  className="hidden size-3.5 group-hover:block group-focus-visible:block"
+                  strokeWidth={1.75}
+                />
+              </>
+            ) : (
+              <WandSparkles className="size-3" strokeWidth={1} />
+            )}
+          </button>
+        </div>
+        <div ref={menuRef} className="relative mt-1.5 flex">
+          <button
+            type="button"
+            disabled={!canCommit}
+            onClick={() => void commit(false)}
+            className={`flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-l-md text-[12px] font-medium ${
+              canCommit
+                ? "bg-content text-background-base"
+                : "bg-content/40 text-background-base"
+            }`}
+          >
+            <Check className="size-3.5" strokeWidth={2} />
+            {amend ? t("git.commit.amend") : t("git.commit.commit")}
+          </button>
+
+          <button
+            type="button"
+            title={t("git.commit.options")}
+            aria-label={t("git.commit.options")}
+            aria-expanded={menuOpen}
+            disabled={!canOpenMenu}
+            onClick={() => setMenuOpen((open) => !open)}
+            className={`grid h-7 w-7 shrink-0 place-items-center rounded-r-md border-l border-background-base/10 ${
+              canCommit
+                ? "bg-content text-background-base hover:bg-content/80"
+                : "bg-content/40 text-background-base hover:bg-content"
+            } disabled:pointer-events-none aria-expanded:bg-content aria-expanded:text-background-base`}
+          >
+            <ChevronDown className="size-3.5" strokeWidth={2} />
+          </button>
+          <Popover
+            open={menuOpen}
+            anchor={menuRef}
+            align="end"
+            onDismiss={() => setMenuOpen(false)}
+            role="menu"
+            aria-label={t("git.commit.options")}
+            className="min-w-48 p-1"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!canCommitPush}
+              onClick={() => void commit(true)}
+              className="flex h-7 w-full items-center rounded-lg px-2 text-left text-[12px] text-content hover:bg-content/10 disabled:opacity-40"
+            >
+              {t("git.commit.push")}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!canCommitPushPr}
+              onClick={() => void commit(true, true)}
+              className="flex h-7 w-full items-center rounded-lg px-2 text-left text-[12px] text-content hover:bg-content/10 disabled:opacity-40"
+            >
+              {t("git.commit.push_pr")}
+            </button>
+            <div className="mx-1 my-1 border-t border-content/10" />
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={amend}
+              onClick={() => void toggleAmend()}
+              className="flex h-7 w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-[12px] text-content hover:bg-content/10"
+            >
+              {t("git.commit.amend_last")}
+              <span className="grid size-3.5 shrink-0 place-items-center">
+                {amend ? (
+                  <Check className="size-3.5" strokeWidth={2} />
+                ) : null}
+              </span>
+            </button>
+          </Popover>
+        </div>
+        {index ? (
+          <GitSyncActions
+            index={index}
+            pr={pr}
+            busy={busy}
+            hasRemote={hasRemote}
+            hasOpenPr={hasOpenPr}
+            onDefault={onDefault}
+            canSync={canSync}
+            canPublish={canPublish}
+            canCreatePr={canCreatePr}
+            canViewPr={canViewPr}
+            onSync={() => void sync()}
+            onCreatePr={() => void createPr()}
+            onViewPr={() => {
+              if (pr?.url) void openUrl(pr.url);
+            }}
+          />
+        ) : null}
+      </div>
+      <div
+        ref={lockOverscroll}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-none py-1"
+      >
+        {files.length === 0 ? (
+          <p className="px-3 py-2 text-[12px] text-content/45">
+            {index
+              ? index.ahead > 0 || index.behind > 0
+                ? syncStatusLabel(index, t)
+                : t("git.panel.empty_clean")
+              : error
+                ? t("git.panel.error", { detail: error })
+                : t("git.panel.loading")}
+          </p>
+        ) : (
+          <>
+            {staged.length > 0 ? (
+              <FileSection
+                title={t("git.section.staged")}
+                count={staged.length}
+                open={stagedExpanded}
+                onToggle={() => {
+                  stagedOpen = !stagedExpanded;
+                  setStagedExpanded(stagedOpen);
+                }}
+                view={view}
+                onToggleView={toggleView}
+                headerActions={[
+                  {
+                    title: t("git.action.open_all"),
+                    icon: <FileDiff className="size-3.5" strokeWidth={1.75} />,
+                    onClick: () => onOpenAllChanges("staged"),
+                  },
+                  {
+                    title: t("git.action.unstage_all"),
+                    icon: <Minus className="size-3.5" strokeWidth={1.75} />,
+                    onClick: () => void runAll("unstage"),
+                  },
+                ]}
+              >
+                <ChangeList
+                  files={staged}
+                  view={view}
+                  kind="staged"
+                  selected={selected}
+                  selectedKind={selectedKind}
+                  busy={busy}
+                  onOpenFile={onOpenFile}
+                  onAction={run}
+                  onFolderAction={runFolder}
+                />
+              </FileSection>
+            ) : null}
+            {unstaged.length > 0 ? (
+              <FileSection
+                title={t("git.panel.title")}
+                count={unstaged.length}
+                open={changesExpanded}
+                onToggle={() => {
+                  changesOpen = !changesExpanded;
+                  setChangesExpanded(changesOpen);
+                }}
+                view={view}
+                onToggleView={toggleView}
+                headerActions={[
+                  {
+                    title: t("git.action.open_all"),
+                    icon: <FileDiff className="size-3.5" strokeWidth={1.75} />,
+                    onClick: () => onOpenAllChanges("unstaged"),
+                  },
+                  {
+                    title: t("git.action.discard_all"),
+                    icon: <Undo2 className="size-3.5" strokeWidth={1.75} />,
+                    onClick: () => void runAll("discard"),
+                  },
+                  {
+                    title: t("git.action.stage_all"),
+                    icon: <Plus className="size-3.5" strokeWidth={1.75} />,
+                    onClick: () => void runAll("stage"),
+                  },
+                ]}
+              >
+                <ChangeList
+                  files={unstaged}
+                  view={view}
+                  kind="unstaged"
+                  selected={selected}
+                  selectedKind={selectedKind}
+                  busy={busy}
+                  onOpenFile={onOpenFile}
+                  onAction={run}
+                  onFolderAction={runFolder}
+                />
+              </FileSection>
+            ) : null}
+          </>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+export function FileSection({
+  title,
+  count,
+  open,
+  onToggle,
+  view,
+  onToggleView,
+  headerActions,
+  children,
+}: {
+  title: string;
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+  view: ChangesView;
+  onToggleView: () => void;
+  headerActions: { title: string; icon: ReactNode; onClick: () => void }[];
+  children: ReactNode;
+}) {
+  const { t } = useLocale();
+  return (
+    <div>
+      <div className="flex h-7 items-center gap-1 px-1.5">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggle}
+          className="flex min-w-0 flex-1 items-center gap-1 text-left"
+        >
+          {open ? (
+            <ChevronDown
+              className="size-3.5 shrink-0 text-content/50"
+              strokeWidth={1.75}
+            />
+          ) : (
+            <ChevronRight
+              className="size-3.5 shrink-0 text-content/50"
+              strokeWidth={1.75}
+            />
+          )}
+          <span className="min-w-0 truncate text-[10px] font-semibold tracking-[0.04em] text-content/55 uppercase">
+            {title}
+          </span>
+          <span className="ml-1 grid h-4 min-w-4 shrink-0 place-items-center rounded-full bg-accent/80 px-1 text-[8px] text-white">
+            {count}
+          </span>
+        </button>
+        <IconAction
+          title={view === "tree" ? t("git.view.list") : t("git.view.tree")}
+          onClick={onToggleView}
+        >
+          {view === "tree" ? (
+            <ListBullet className="size-3.5" strokeWidth={1.75} />
+          ) : (
+            <FolderTree className="size-3.5" strokeWidth={1.75} />
+          )}
+        </IconAction>
+        {headerActions.map((action) => (
+          <IconAction
+            key={action.title}
+            title={action.title}
+            onClick={action.onClick}
+          >
+            {action.icon}
+          </IconAction>
+        ))}
+      </div>
+      {open ? <ul>{children}</ul> : null}
+    </div>
+  );
+}
+
+async function remotePrContent(cwd: string) {
+  const range = await gitRangeContext(cwd);
+  const commits = range.commitSummary.trim();
+  const firstCommit = commits
+    .split(/\r?\n/, 1)[0]
+    ?.replace(/^[0-9a-f]+\s+/i, "")
+    .trim();
+  const title = firstCommit || `Changes on ${range.head}`;
+  const body = [
+    commits && `## Commits\n\n${commits}`,
+    range.diffSummary.trim() && `## Changes\n\n${range.diffSummary.trim()}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  return { title, body: body || title, base: range.base, head: range.head };
+}
+
+function useDiffIndex(
+  cwd: string,
+  enabled: boolean,
+): {
+  index: GitDiffIndex | null;
+  reload: () => void;
+  error: string | null;
+} {
+  const [error, setError] = useState<string | null>(null);
+  const [snapshot, setSnapshot] = useState(() => ({
+    cwd,
+    index: cachedIndex(cwd),
+  }));
+  // The first render of a switch must already belong to the new checkout.
+  // Waiting for an effect can expose the old checkout's files and actions.
+  const index = snapshot.cwd === cwd ? snapshot.index : cachedIndex(cwd);
+  const [nonce, setNonce] = useState(0);
+  const reload = useCallback(() => setNonce((value) => value + 1), []);
+  const indexRef = useRef(index);
+  indexRef.current = index;
+
+  useEffect(() => {
+    if (!enabled || !cwd || cwd === "~") {
+      return;
+    }
+    const cached = cachedIndex(cwd);
+    indexRef.current = cached;
+    setSnapshot({ cwd, index: cached });
+    let cancelled = false;
+    let inFlight = false;
+    let pending = false;
+    let publishing = false;
+
+    const load = async () => {
+      if (inFlight) {
+        pending = true;
+        return;
+      }
+      if (document.hidden && nonce === 0) return;
+      inFlight = true;
+      try {
+        const next = await gitDiffIndex(cwd);
+        if (cancelled) return;
+        setError(null);
+        rememberIndex(cwd, next);
+        const prev = indexRef.current;
+        if (sameIndex(prev, next)) return;
+        indexRef.current = next;
+        setSnapshot({ cwd, index: next });
+        applyProjectDiffStats(cwd, {
+          files: next.files.length,
+          additions: next.additions,
+          deletions: next.deletions,
+        });
+        if (prev) {
+          const paths = changedFilePaths(prev, next);
+          invalidateWatchedFiles(paths);
+          // Our own publication is not a new disk change requiring a second
+          // index immediately after the one we just read.
+          publishing = true;
+          try {
+            notifyGitChanged({ invalidatePending: false });
+          } finally {
+            publishing = false;
+          }
+        }
+      } catch (cause: unknown) {
+        // A slow/unavailable checkout keeps its last useful snapshot, but an
+        // empty panel must say why it is empty instead of loading forever.
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : String(cause));
+        }
+      } finally {
+        inFlight = false;
+        if (pending && !cancelled) {
+          pending = false;
+          void load();
+        }
+      }
+    };
+
+    void load();
+    const onResume = () => {
+      if (!publishing && !document.hidden) void load();
+    };
+    const timer = window.setInterval(onResume, GIT_POLL_MS);
+    window.addEventListener("focus", onResume);
+    document.addEventListener("visibilitychange", onResume);
+    const unsubGit = subscribeGitChanged(onResume);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onResume);
+      document.removeEventListener("visibilitychange", onResume);
+      unsubGit();
+    };
+  }, [cwd, enabled, nonce]);
+
+  return { index, reload, error };
+}
+
+/** The last Git status read for a checkout, shared so other views open on it. */
+export function cachedIndex(cwd: string | undefined): GitDiffIndex | null {
+  if (!cwd || cwd === "~") return null;
+  const index = indexByCwd.get(cwd);
+  if (!index) return null;
+  indexByCwd.delete(cwd);
+  indexByCwd.set(cwd, index);
+  return index;
+}
+
+function changedFilePaths(prev: GitDiffIndex, next: GitDiffIndex): string[] {
+  const paths: string[] = [];
+  const seen = new Set<string>();
+  const previous = new Map(prev.files.map((file) => [file.relative, file]));
+  const current = new Set(next.files.map((file) => file.relative));
+  for (const file of next.files) {
+    const before = previous.get(file.relative);
+    if (
+      !before ||
+      before.status !== file.status ||
+      before.additions !== file.additions ||
+      before.deletions !== file.deletions ||
+      before.staged !== file.staged ||
+      before.unstaged !== file.unstaged
+    ) {
+      paths.push(file.path);
+      seen.add(file.path);
+    }
+  }
+  for (const file of prev.files) {
+    if (!current.has(file.relative) && !seen.has(file.path)) {
+      paths.push(file.path);
+    }
+  }
+  return paths;
+}
+
+export function rememberIndex(cwd: string, index: GitDiffIndex | null) {
+  indexByCwd.delete(cwd);
+  if (!index) return;
+  indexByCwd.set(cwd, index);
+  // Small checkout snapshots make revisits immediate without retaining every
+  // worktree ever visited. Very large indexes need their own file budget.
+  let files = 0;
+  for (const value of indexByCwd.values()) files += value.files.length;
+  for (const [path, value] of indexByCwd) {
+    if (indexByCwd.size <= 24 && files <= 20_000) break;
+    indexByCwd.delete(path);
+    files -= value.files.length;
+  }
+}
+
+export function sameIndex(prev: GitDiffIndex | null, next: GitDiffIndex): boolean {
+  if (!prev) return false;
+  if (
+    prev.branch !== next.branch ||
+    prev.head !== next.head ||
+    prev.additions !== next.additions ||
+    prev.deletions !== next.deletions ||
+    prev.files.length !== next.files.length ||
+    prev.remote !== next.remote ||
+    prev.upstream !== next.upstream ||
+    prev.defaultBranch !== next.defaultBranch ||
+    prev.ahead !== next.ahead ||
+    prev.behind !== next.behind ||
+    prev.aheadOfDefault !== next.aheadOfDefault ||
+    prev.headPushed !== next.headPushed
+  ) {
+    return false;
+  }
+  return prev.files.every((file, i) => {
+    const other = next.files[i];
+    return (
+      other &&
+      file.relative === other.relative &&
+      file.status === other.status &&
+      file.additions === other.additions &&
+      file.deletions === other.deletions &&
+      file.staged === other.staged &&
+      file.unstaged === other.unstaged
+    );
+  });
+}

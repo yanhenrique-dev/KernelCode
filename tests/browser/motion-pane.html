@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-effects="full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pane motion baseline</title>
+    <style>
+      html,
+      body,
+      #root {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+      }
+
+      /* H2: remove the background layer entirely. */
+      html[data-motion-ablate="hide-background"] .chat-background-layer,
+      html[data-motion-ablate="hide-background"] .gradient-blur-background {
+        display: none !important;
+      }
+
+      /* H4: remove the background masks. */
+      html[data-motion-ablate="no-mask"] .chat-background-layer,
+      html[data-motion-ablate="no-mask"] .gradient-blur-background,
+      html[data-motion-ablate="no-mask"] .gradient-blur-background-soft,
+      html[data-motion-ablate="no-mask"] .gradient-blur-background-strong {
+        -webkit-mask-image: none !important;
+        mask-image: none !important;
+      }
+
+      /* H3: remove the composer's backdrop blur. */
+      html[data-motion-ablate="no-composer-blur"] [data-composer-box]::before,
+      html[data-motion-ablate="no-composer-blur"] .agent-chat-composer {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./motion-pane.tsx"></script>
+  </body>
+</html>

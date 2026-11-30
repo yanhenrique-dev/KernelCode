@@ -1,0 +1,297 @@
+// @vitest-environment happy-dom
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  loadNotificationsEnabled,
+  NOTIFICATIONS_DEFAULT,
+  notificationText,
+  pendingInputNotifications,
+  saveNotificationsEnabled,
+  setWindowFocused,
+  shouldNotify,
+} from "./notifications";
+import { newSession, type Session } from "../../sessions/model/session";
+
+const KEY = "kernelcode.notifications";
+
+describe("pendingInputNotifications", () => {
+  it("detects a second approval without an intervening idle render", () => {
+    const session = chat({
+      blocks: [
+        { id: "p1", role: "tool", text: "first", approval: { requestId: 1 } },
+      ],
+    });
+    const before = pendingInputNotifications([session]);
+    const next = {
+      ...session,
+      blocks: [
+        ...session.blocks,
+        {
+          id: "p2",
+          role: "tool" as const,
+          text: "second",
+          approval: { requestId: 2 },
+        },
+      ],
+    };
+    const after = pendingInputNotifications([next]);
+    expect([...after.keys()].filter((key) => !before.has(key))).toHaveLength(1);
+    // An ordinary transcript update must not repeat either notification.
+    expect([
+      ...pendingInputNotifications([{ ...next, title: "changed" }]).keys(),
+    ]).toEqual([...after.keys()]);
+    const resolved = {
+      ...next,
+      blocks: next.blocks.map((block) => ({
+        ...block,
+        approval: { ...block.approval!, decided: "allow" as const },
+      })),
+    };
+    expect(pendingInputNotifications([resolved]).size).toBe(0);
+  });
+
+  it("keeps questions and approvals in different sessions distinct", () => {
+    const first = chat({
+      blocks: [
+        { id: "p1", role: "tool", text: "approve", approval: { requestId: 1 } },
+      ],
+      pendingQuestion: { requestId: 1, questions: [] },
+    });
+    const second = { ...first, id: "other" };
+    expect(pendingInputNotifications([first, second]).size).toBe(4);
+    expect(
+      [
+        ...pendingInputNotifications([
+          { ...first, pendingQuestion: { requestId: 2, questions: [] } },
+        ]).keys(),
+      ].filter((key) => !pendingInputNotifications([first]).has(key)),
+    ).toHaveLength(1);
+  });
+
+  it("skips an orchestration worker, whose lead owns the decision", () => {
+    const worker = chat({
+      orchestrationLeadId: "lead",
+      blocks: [
+        { id: "w1", role: "tool", text: "npm test", approval: { requestId: 7 } },
+      ],
+    });
+
+    expect(pendingInputNotifications([worker]).size).toBe(0);
+  });
+});
+
+function chat(patch: Partial<Session> = {}): Session {
+  const session = newSession("opencode", "/tmp/a");
+  session.title = "opencode · Fix the sidebar";
+  session.blocks = [{ id: "u1", role: "user", text: "hello" }];
+  return { ...session, ...patch, blocks: patch.blocks ?? session.blocks };
+}
+
+describe("notifications setting", () => {
+  beforeEach(mockLocalStorage);
+  afterEach(() => {
+    localStorage.removeItem(KEY);
+    restoreLocalStorage();
+  });
+
+  it("is off until the user opts in", () => {
+    expect(NOTIFICATIONS_DEFAULT).toBe(false);
+    expect(loadNotificationsEnabled()).toBe(false);
+  });
+
+  it("round-trips", () => {
+    saveNotificationsEnabled(true);
+    expect(loadNotificationsEnabled()).toBe(true);
+    saveNotificationsEnabled(false);
+    expect(loadNotificationsEnabled()).toBe(false);
+  });
+});
+
+describe("window focus signal", () => {
+  it("mirrors focus onto the document for CSS", () => {
+    setWindowFocused(false);
+    expect(document.documentElement.dataset.windowFocused).toBe("false");
+    setWindowFocused(true);
+    expect(document.documentElement.dataset.windowFocused).toBe("true");
+  });
+});
+
+describe("shouldNotify", () => {
+  it("stays quiet while the session is on screen in a focused window", () => {
+    expect(
+      shouldNotify({
+        enabled: true,
+        permission: "granted",
+        windowFocused: true,
+        sessionVisible: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("fires for a session that is not on screen even when focused", () => {
+    expect(
+      shouldNotify({
+        enabled: true,
+        permission: "granted",
+        windowFocused: true,
+        sessionVisible: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("respects the toggle and the OS decision", () => {
+    expect(
+      shouldNotify({
+        enabled: false,
+        permission: "granted",
+        windowFocused: false,
+        sessionVisible: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldNotify({
+        enabled: true,
+        permission: "denied",
+        windowFocused: false,
+        sessionVisible: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldNotify({
+        enabled: true,
+        permission: "unsupported",
+        windowFocused: false,
+        sessionVisible: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("fires when unfocused and allowed, or still undecided", () => {
+    expect(
+      shouldNotify({
+        enabled: true,
+        permission: "granted",
+        windowFocused: false,
+        sessionVisible: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldNotify({
+        enabled: true,
+        permission: "prompt",
+        windowFocused: false,
+        sessionVisible: true,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("notificationText", () => {
+  it("leads with the app, then the session title, then the reply", () => {
+    const session = chat({
+      blocks: [
+        { id: "u1", role: "user", text: "hello" },
+        {
+          id: "a1",
+          role: "assistant",
+          text: "\n\nDone. Sidebar\nfixed.\n\nDetails below.",
+        },
+      ],
+    });
+    expect(notificationText(session, "finished")).toEqual({
+      title: "KernelCode",
+      subtitle: "Fix the sidebar",
+      body: "Done. Sidebar fixed.",
+    });
+  });
+
+  it("falls back to a generic body without a reply", () => {
+    expect(notificationText(chat(), "finished").body).toBe(
+      "OpenCode finished",
+    );
+  });
+
+  it("clips long bodies to the limit plus an ellipsis", () => {
+    const session = chat({
+      blocks: [{ id: "a1", role: "assistant", text: "x".repeat(400) }],
+    });
+    const body = notificationText(session, "finished").body;
+    expect(body).toBe(`${"x".repeat(239)}…`);
+  });
+
+  it("keeps a body exactly at the limit unchanged", () => {
+    const text = "x".repeat(240);
+    const session = chat({
+      blocks: [{ id: "a1", role: "assistant", text }],
+    });
+    expect(notificationText(session, "finished").body).toBe(text);
+  });
+
+  it("names the pending approval", () => {
+    const session = chat({
+      blocks: [
+        {
+          id: "p1",
+          role: "approval",
+          text: "Run npm test",
+          tool: { title: "Run npm test" },
+          approval: { requestId: 1 },
+        },
+      ],
+    });
+    expect(notificationText(session, { kind: "approval", requestId: 1 })).toEqual({
+      title: "KernelCode",
+      subtitle: "Fix the sidebar",
+      body: "Approve: Run npm test",
+    });
+  });
+
+  it("names the requested question", () => {
+    const session = chat({
+      pendingQuestion: {
+        requestId: 2,
+        questions: [
+          {
+            id: "q",
+            prompt: "Which database?",
+            multiSelect: false,
+            allowCustom: false,
+            options: [],
+          },
+        ],
+      },
+    });
+    expect(notificationText(session, { kind: "question", requestId: 2 })).toEqual({
+      title: "KernelCode",
+      subtitle: "Fix the sidebar",
+      body: "Which database?",
+    });
+  });
+});
+
+const localStorageDescriptor = Object.getOwnPropertyDescriptor(
+  globalThis,
+  "localStorage",
+);
+
+function mockLocalStorage() {
+  const data = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        data.set(key, value);
+      },
+      removeItem: (key: string) => {
+        data.delete(key);
+      },
+    },
+  });
+}
+
+function restoreLocalStorage() {
+  if (localStorageDescriptor)
+    Object.defineProperty(globalThis, "localStorage", localStorageDescriptor);
+  else Reflect.deleteProperty(globalThis, "localStorage");
+}

@@ -1,0 +1,1072 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b0c0e" />
+  <meta name="description" content="KernelCode is a Linux desktop GUI for OpenCode sessions. Tabs are sessions, the composer is the input, and the transcript is the workspace." />
+  <title>KernelCode · A desktop GUI for OpenCode sessions</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0c0e;
+      --bg-soft: #101216;
+      --panel: #13161b;
+      --panel-strong: #181c22;
+      --line: #272c34;
+      --line-soft: #1d222a;
+      --text: #f1f3f5;
+      --muted: #a2a9b4;
+      --muted-strong: #c4c9d1;
+      --accent: #8bd3ff;
+      --accent-strong: #b5e4ff;
+      --accent-soft: rgba(139, 211, 255, 0.12);
+      --violet: #c4b5fd;
+      --radius: 18px;
+      --shadow: 0 28px 80px rgba(0, 0, 0, 0.45);
+      --max: 1120px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      background:
+        radial-gradient(circle at 18% -10%, rgba(139, 211, 255, 0.13), transparent 32rem),
+        radial-gradient(circle at 88% 8%, rgba(196, 181, 253, 0.1), transparent 28rem),
+        var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::selection {
+      background: rgba(139, 211, 255, 0.28);
+      color: #fff;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 0.2em;
+    }
+
+    a:hover {
+      color: var(--accent-strong);
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 4px;
+      border-radius: 4px;
+    }
+
+    .skip-link {
+      position: absolute;
+      top: 0.75rem;
+      left: 0.75rem;
+      z-index: 50;
+      padding: 0.65rem 0.9rem;
+      border-radius: 10px;
+      background: var(--text);
+      color: var(--bg);
+      font-weight: 700;
+      transform: translateY(-200%);
+      transition: transform 160ms ease;
+    }
+
+    .skip-link:focus {
+      transform: translateY(0);
+    }
+
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      border-bottom: 1px solid rgba(39, 44, 52, 0.72);
+      background: rgba(11, 12, 14, 0.82);
+      backdrop-filter: blur(18px);
+    }
+
+    .header-inner {
+      width: min(var(--max), calc(100% - 2.5rem));
+      margin: 0 auto;
+      min-height: 68px;
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.7rem;
+      color: var(--text);
+      text-decoration: none;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .brand img {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+    }
+
+    .brand span {
+      font-size: 1rem;
+    }
+
+    .site-nav {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .site-nav a {
+      padding: 0.45rem 0.65rem;
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .site-nav a:hover {
+      background: var(--panel);
+      color: var(--text);
+    }
+
+    .site-nav .nav-version {
+      margin-left: 0.25rem;
+      padding: 0.35rem 0.6rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted-strong);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.75rem;
+    }
+
+    main {
+      width: min(var(--max), calc(100% - 2.5rem));
+      margin: 0 auto;
+    }
+
+    .hero {
+      padding: clamp(3.5rem, 9vw, 7rem) 0 2.5rem;
+      text-align: center;
+    }
+
+    .hero-logo {
+      width: 82px;
+      height: 82px;
+      border-radius: 22px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .eyebrow {
+      margin: 1.25rem 0 0.8rem;
+      color: var(--accent);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+    }
+
+    h1,
+    h2,
+    h3 {
+      letter-spacing: -0.035em;
+      line-height: 1.08;
+      text-wrap: balance;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(3rem, 9vw, 6.4rem);
+      font-weight: 780;
+    }
+
+    .lede {
+      max-width: 42rem;
+      margin: 1.1rem auto 0;
+      color: var(--muted-strong);
+      font-size: clamp(1.12rem, 2.4vw, 1.45rem);
+      line-height: 1.45;
+    }
+
+    .sublede {
+      max-width: 40rem;
+      margin: 0.9rem auto 0;
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+
+    .chip-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 1.7rem auto 0;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.42rem 0.7rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(19, 22, 27, 0.72);
+      color: var(--muted-strong);
+      font-size: 0.8rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .chip strong {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-soft);
+    }
+
+    .actions {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 0.7rem;
+      margin: 1.8rem 0 0;
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0.7rem 1rem;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: var(--panel);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-weight: 700;
+      text-decoration: none;
+      transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+    }
+
+    .button:hover {
+      background: var(--panel-strong);
+      border-color: #3a424d;
+      color: var(--text);
+      transform: translateY(-1px);
+    }
+
+    .button.primary {
+      border-color: transparent;
+      background: var(--text);
+      color: #0b0c0e;
+    }
+
+    .button.primary:hover {
+      background: #fff;
+      color: #0b0c0e;
+    }
+
+    .figure {
+      margin: 1.5rem 0 0;
+    }
+
+    .figure-frame {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+    }
+
+    .figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .figure figcaption {
+      margin-top: 0.75rem;
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-align: center;
+    }
+
+    .section {
+      padding: clamp(3.2rem, 7vw, 5.2rem) 0 0;
+      scroll-margin-top: 84px;
+    }
+
+    .section-head {
+      display: grid;
+      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+      gap: 2rem;
+      align-items: end;
+      margin-bottom: 1.6rem;
+    }
+
+    .section-kicker {
+      margin: 0 0 0.55rem;
+      color: var(--accent);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: clamp(1.8rem, 4vw, 2.7rem);
+      font-weight: 750;
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+
+    .status-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.8rem;
+    }
+
+    .status-card {
+      min-height: 118px;
+      padding: 1.05rem 1.1rem;
+      border: 1px solid var(--line-soft);
+      border-radius: 14px;
+      background: linear-gradient(180deg, rgba(24, 28, 34, 0.92), rgba(19, 22, 27, 0.72));
+    }
+
+    .status-card dt {
+      margin: 0;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .status-card dd {
+      margin: 0.65rem 0 0;
+      color: var(--text);
+      font-size: 1.02rem;
+      font-weight: 650;
+      line-height: 1.35;
+    }
+
+    .status-card dd small {
+      display: block;
+      margin-top: 0.35rem;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 450;
+    }
+
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 1.15rem;
+      align-items: start;
+    }
+
+    .prose {
+      padding: 1.4rem 1.45rem;
+      border: 1px solid var(--line-soft);
+      border-radius: var(--radius);
+      background: var(--panel);
+    }
+
+    .prose p {
+      margin: 0;
+      color: var(--muted-strong);
+      font-size: 1rem;
+    }
+
+    .prose p + p {
+      margin-top: 0.9rem;
+    }
+
+    .quote {
+      padding: 1.4rem 1.45rem;
+      border: 1px solid rgba(139, 211, 255, 0.24);
+      border-radius: var(--radius);
+      background: linear-gradient(135deg, rgba(139, 211, 255, 0.1), rgba(196, 181, 253, 0.06));
+    }
+
+    .quote p {
+      margin: 0;
+      color: var(--text);
+      font-size: 1.12rem;
+      font-weight: 600;
+      line-height: 1.45;
+    }
+
+    .quote span {
+      display: block;
+      margin-top: 0.8rem;
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 450;
+    }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.8rem;
+    }
+
+    .feature {
+      padding: 1.2rem 1.15rem 1.25rem;
+      border: 1px solid var(--line-soft);
+      border-radius: 14px;
+      background: var(--panel);
+      transition: border-color 160ms ease, transform 160ms ease;
+    }
+
+    .feature:hover {
+      border-color: #3a424d;
+      transform: translateY(-2px);
+    }
+
+    .feature-number {
+      color: var(--accent);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+
+    .feature h3 {
+      margin: 0.7rem 0 0.4rem;
+      font-size: 1.02rem;
+      font-weight: 700;
+    }
+
+    .feature p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .steps {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      counter-reset: step;
+      display: grid;
+      gap: 0.7rem;
+    }
+
+    .steps li {
+      position: relative;
+      padding: 0.95rem 1rem 0.95rem 3.1rem;
+      border: 1px solid var(--line-soft);
+      border-radius: 12px;
+      background: var(--panel);
+      color: var(--muted-strong);
+      font-size: 0.92rem;
+    }
+
+    .steps li::before {
+      counter-increment: step;
+      content: counter(step);
+      position: absolute;
+      top: 0.9rem;
+      left: 0.9rem;
+      display: grid;
+      place-items: center;
+      width: 1.5rem;
+      height: 1.5rem;
+      border-radius: 7px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+
+    .steps strong {
+      color: var(--text);
+    }
+
+    .code-card {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #090a0c;
+    }
+
+    .code-card header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.65rem 0.9rem;
+      border-bottom: 1px solid var(--line-soft);
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.7rem;
+    }
+
+    .code-card header span:last-child {
+      color: #6f7782;
+    }
+
+    pre {
+      margin: 0;
+      padding: 1rem 1.1rem;
+      overflow-x: auto;
+      color: #dce3ea;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.7;
+      tab-size: 2;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    p code,
+    li code {
+      padding: 0.12rem 0.32rem;
+      border: 1px solid var(--line-soft);
+      border-radius: 5px;
+      background: var(--bg-soft);
+      color: var(--muted-strong);
+      font-size: 0.86em;
+    }
+
+    .note {
+      margin-top: 0.8rem;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .docs-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.8rem;
+    }
+
+    .doc-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1rem 1.05rem;
+      border: 1px solid var(--line-soft);
+      border-radius: 12px;
+      background: var(--panel);
+      color: var(--text);
+      text-decoration: none;
+      transition: border-color 160ms ease, background 160ms ease;
+    }
+
+    .doc-link:hover {
+      border-color: #3a424d;
+      background: var(--panel-strong);
+      color: var(--text);
+    }
+
+    .doc-link span {
+      display: block;
+      color: var(--muted);
+      font-size: 0.78rem;
+      margin-top: 0.2rem;
+    }
+
+    .doc-link b {
+      color: var(--accent);
+      font-size: 1.1rem;
+      font-weight: 500;
+    }
+
+    .callout {
+      margin-top: 1.1rem;
+      padding: 1rem 1.1rem;
+      border-left: 3px solid var(--accent);
+      background: var(--accent-soft);
+      color: var(--muted-strong);
+      font-size: 0.88rem;
+    }
+
+    footer {
+      margin-top: clamp(3.5rem, 8vw, 6rem);
+      border-top: 1px solid var(--line-soft);
+      background: rgba(9, 10, 12, 0.7);
+    }
+
+    .footer-inner {
+      width: min(var(--max), calc(100% - 2.5rem));
+      margin: 0 auto;
+      padding: 2rem 0 2.4rem;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 1.5rem;
+    }
+
+    .footer-brand {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      color: var(--muted-strong);
+      font-size: 0.86rem;
+    }
+
+    .footer-brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+    }
+
+    .footer-meta {
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-align: right;
+    }
+
+    .footer-meta p {
+      margin: 0;
+    }
+
+    .footer-meta p + p {
+      margin-top: 0.25rem;
+    }
+
+    @media (max-width: 860px) {
+      .section-head,
+      .split {
+        grid-template-columns: 1fr;
+        gap: 0.8rem;
+      }
+
+      .status-grid,
+      .feature-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .header-inner {
+        gap: 0.6rem;
+      }
+
+      .site-nav {
+        min-width: 0;
+        flex: 1;
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .site-nav::-webkit-scrollbar {
+        display: none;
+      }
+
+      .site-nav a {
+        flex: 0 0 auto;
+        white-space: nowrap;
+      }
+
+      .site-nav .nav-version {
+        display: none;
+      }
+    }
+
+    @media (max-width: 580px) {
+      .header-inner,
+      main,
+      .footer-inner {
+        width: min(var(--max), calc(100% - 1.5rem));
+      }
+
+      .status-grid,
+      .feature-grid,
+      .docs-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .footer-inner {
+        flex-direction: column;
+      }
+
+      .footer-meta {
+        text-align: left;
+      }
+
+      .hero {
+        padding-top: 2.8rem;
+      }
+
+      .hero-logo {
+        width: 68px;
+        height: 68px;
+        border-radius: 18px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+
+      *,
+      *::before,
+      *::after {
+        transition: none !important;
+      }
+    }
+
+    @media print {
+      body {
+        background: #fff;
+        color: #111;
+      }
+
+      .site-header,
+      .actions,
+      .skip-link,
+      .footer-meta {
+        display: none;
+      }
+
+      a {
+        color: #111;
+      }
+
+      .prose,
+      .quote,
+      .feature,
+      .status-card,
+      .steps li,
+      .doc-link,
+      .code-card {
+        border-color: #ccc;
+        background: #fff;
+        color: #111;
+      }
+
+      .muted,
+      .status-card dd small,
+      .feature p,
+      .steps li,
+      .doc-link span,
+      .note,
+      .figure figcaption {
+        color: #444;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#top" aria-label="KernelCode home">
+        <img src="../public/kernelcode.png" alt="" width="30" height="30" />
+        <span>KernelCode</span>
+      </a>
+      <nav class="site-nav" aria-label="Main navigation">
+        <a href="#overview">Overview</a>
+        <a href="apresentacao.html">Apresentação</a>
+        <a href="#status">Status</a>
+        <a href="#features">Features</a>
+        <a href="#get-started">Get started</a>
+        <a href="#build">Build</a>
+        <a href="#docs">Docs</a>
+        <span class="nav-version">v0.21.0</span>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <img class="hero-logo" src="../public/kernelcode.png" alt="KernelCode logo" width="82" height="82" />
+      <p class="eyebrow">Linux desktop · v0.21.0</p>
+      <h1 id="hero-title">KernelCode</h1>
+      <p class="lede">A desktop GUI for OpenCode sessions on Linux.</p>
+      <p class="sublede">Tabs are sessions. The composer is the input. The transcript is the workspace.</p>
+
+      <div class="chip-row" aria-label="Build highlights">
+        <span class="chip"><span class="dot" aria-hidden="true"></span><strong>Linux</strong> x86_64</span>
+        <span class="chip"><strong>EN + PT-BR</strong> interface</span>
+        <span class="chip"><strong>OpenCode</strong> agents</span>
+        <span class="chip"><strong>MIT</strong> license</span>
+      </div>
+
+      <div class="actions">
+        <a class="button primary" href="#get-started">Get started</a>
+        <a class="button" href="#build">Build from source</a>
+        <a class="button" href="#status">Current state</a>
+      </div>
+    </section>
+
+    <figure class="figure">
+      <div class="figure-frame">
+        <img src="../assets/screenshot-overview.jpg" alt="KernelCode on a Linux desktop: the project sidebar, the empty session state, and the composer." width="1600" height="865" fetchpriority="high" />
+      </div>
+      <figcaption>Interface overview of the local Linux build, with the interface in English or Portuguese.</figcaption>
+    </figure>
+
+    <section class="section" id="status" aria-labelledby="status-title">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">Current state</p>
+          <h2 id="status-title">A local Linux build, still early.</h2>
+        </div>
+        <p>The interface follows the system language, English or Brazilian Portuguese; these docs are in English.</p>
+      </div>
+
+      <dl class="status-grid">
+        <div class="status-card">
+          <dt>Version</dt>
+          <dd>0.21.0<small>Desktop app and Cargo workspace</small></dd>
+        </div>
+        <div class="status-card">
+          <dt>Platform</dt>
+          <dd>Linux x86_64<small>WebKitGTK 4.1 and GTK 3</small></dd>
+        </div>
+        <div class="status-card">
+          <dt>Interface</dt>
+          <dd>English + PT-BR<small>Follows the system language; English documentation</small></dd>
+        </div>
+        <div class="status-card">
+          <dt>Runtime</dt>
+          <dd>OpenCode<small>Uses your existing CLIs and logins</small></dd>
+        </div>
+        <div class="status-card">
+          <dt>Packages</dt>
+          <dd>.deb · .rpm · AppImage<small>Built from this checkout</small></dd>
+        </div>
+        <div class="status-card">
+          <dt>Maturity</dt>
+          <dd>Early<small>Monos and remote sessions are experimental</small></dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="section" id="overview" aria-labelledby="overview-title">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">Overview</p>
+          <h2 id="overview-title">One window for the work around the prompt.</h2>
+        </div>
+        <p>KernelCode keeps sessions, files, diffs, terminals, and worktrees in the same desktop workspace.</p>
+      </div>
+
+      <div class="split">
+        <div class="prose">
+          <p>KernelCode turns agent sessions into tabs. The composer is the input, the transcript is the workspace, and each tab is an independent session.</p>
+          <p>The app runs the OpenCode CLI you already installed and logged in to. It does not sell tokens. Open a project folder, choose a model, and send a message.</p>
+          <p>Use split panes to compare two sessions, or give a parallel task its own Git worktree. Review changes, edit files, and run commands without switching windows.</p>
+        </div>
+        <aside class="quote" aria-label="Product principle">
+          <p>“The composer is the input. The transcript is the workspace.”</p>
+          <span>Bring your own OpenCode install and login. KernelCode is the desktop around it.</span>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">Features</p>
+          <h2 id="features-title">Built for parallel agent work.</h2>
+        </div>
+        <p>Small surfaces that keep a project, its sessions, and its changes in reach.</p>
+      </div>
+
+      <div class="feature-grid">
+        <article class="feature">
+          <span class="feature-number">01</span>
+          <h3>Sessions as tabs</h3>
+          <p>Open several conversations in one window and split panes to compare work side by side.</p>
+        </article>
+        <article class="feature">
+          <span class="feature-number">02</span>
+          <h3>Project workspace</h3>
+          <p>Keep sessions organized by project, browse files, and review changes without leaving the app.</p>
+        </article>
+        <article class="feature">
+          <span class="feature-number">03</span>
+          <h3>Git worktrees</h3>
+          <p>Give parallel tasks their own checkout and switch between them.</p>
+        </article>
+        <article class="feature">
+          <span class="feature-number">04</span>
+          <h3>Editor and terminal</h3>
+          <p>Inspect diffs, edit files, and run commands in the same workspace.</p>
+        </article>
+        <article class="feature">
+          <span class="feature-number">05</span>
+          <h3>Operator access</h3>
+          <p>Start a message with <code>/operator</code> to let an agent open sessions, manage worktrees, and read notes.</p>
+        </article>
+        <article class="feature">
+          <span class="feature-number">06</span>
+          <h3>Monos</h3>
+          <p>Experimental agents that keep memory and run scheduled tasks across projects.</p>
+        </article>
+      </div>
+
+      <p class="note">On Wayland, the Linux build also supports optional window glass with KWin background blur.</p>
+    </section>
+
+    <section class="section" id="get-started" aria-labelledby="get-started-title">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">Get started</p>
+          <h2 id="get-started-title">From login to the first session.</h2>
+        </div>
+        <p>KernelCode uses the OpenCode CLI. Install and sign in once, then open a project and choose a model in Settings → Providers.</p>
+      </div>
+
+      <div class="split">
+        <ol class="steps">
+          <li><strong>Install OpenCode.</strong> Run <code>opencode auth login</code> and finish the provider login in the CLI.</li>
+          <li><strong>Start KernelCode.</strong> Open a project folder from the sidebar.</li>
+          <li><strong>Send a message.</strong> Choose a model, write in the composer, and submit.</li>
+          <li><strong>Work in parallel.</strong> Open another session, split the pane, or create a worktree.</li>
+          <li><strong>Let an agent help.</strong> Start a message with <code>/operator</code> to give that thread access to KernelCode.</li>
+        </ol>
+
+        <div>
+          <div class="code-card">
+            <header><span>Install OpenCode</span><span>shell</span></header>
+            <pre><code>opencode auth login</code></pre>
+          </div>
+          <div class="code-card" style="margin-top: 0.8rem;">
+            <header><span>Run from a checkout</span><span>shell</span></header>
+            <pre><code>pnpm install
+pnpm run tauri dev</code></pre>
+          </div>
+          <p class="note">For the provider setup and the first-run flow, see <a href="providers.md">Provider setup</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="build" aria-labelledby="build-title">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">Build</p>
+          <h2 id="build-title">Build the Linux packages locally.</h2>
+        </div>
+        <p>Clone the repository and build the package you need. Release packages are attached to GitHub releases when a release is published.</p>
+      </div>
+
+      <div class="split">
+        <div class="code-card">
+          <header><span>Debian / Ubuntu</span><span>shell</span></header>
+          <pre><code>pnpm install
+pnpm run build:linux</code></pre>
+          <p class="note" style="padding: 0 1.1rem 1rem; margin: 0;">Writes <code>.deb</code> and AppImage bundles to <code>target/release/bundle/</code>.</p>
+        </div>
+        <div class="code-card">
+          <header><span>Fedora / Enterprise Linux 10</span><span>shell</span></header>
+          <pre><code>pnpm install
+pnpm run build:fedora</code></pre>
+          <p class="note" style="padding: 0 1.1rem 1rem; margin: 0;">Writes the <code>.rpm</code> to <code>target/release/bundle/rpm/</code>.</p>
+        </div>
+      </div>
+
+      <div class="code-card" style="margin-top: 0.8rem;">
+        <header><span>Before you commit</span><span>shell</span></header>
+        <pre><code>pnpm run check:all</code></pre>
+      </div>
+      <p class="note"><code>pnpm run check:all</code> runs ESLint, Vitest, both type checks, <code>cargo fmt</code>, <code>cargo clippy</code>, <code>cargo test</code>, the remote host, version consistency, the generated Shiki index, the pipeline script tests, and the architecture ratchet. For the browser layout tests, run <code>pnpm run test:browser</code> after installing the Playwright browsers.</p>
+
+      <div class="callout">
+        The AppImage uses the host WebKitGTK 4.1 stack. Install <code>libwebkit2gtk-4.1-0</code> on Debian or Ubuntu, <code>webkit2gtk4.1</code> on Fedora or Enterprise Linux 10, or <code>webkit2gtk-4.1</code> on Arch before you run it.
+      </div>
+    </section>
+
+    <section class="section" id="docs" aria-labelledby="docs-title">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">Documentation</p>
+          <h2 id="docs-title">The details, one task at a time.</h2>
+        </div>
+        <p>The guides are in English. They cover installation, providers, builds, agent access, and the experimental remote host.</p>
+      </div>
+
+      <div class="docs-grid">
+        <a class="doc-link" href="apresentacao.html">
+          <div><strong>Apresentação (PT-BR)</strong><span>Visão geral visual da ferramenta e do fluxo</span></div>
+          <b aria-hidden="true">→</b>
+        </a>
+        <a class="doc-link" href="install.md">
+          <div><strong>Linux installation</strong><span>Packages, AppImage, and runtime dependencies</span></div>
+          <b aria-hidden="true">→</b>
+        </a>
+        <a class="doc-link" href="building.md">
+          <div><strong>Build from source</strong><span>Platform prerequisites, local dev, and packaging</span></div>
+          <b aria-hidden="true">→</b>
+        </a>
+        <a class="doc-link" href="providers.md">
+          <div><strong>Provider setup</strong><span>OpenCode installation and login</span></div>
+          <b aria-hidden="true">→</b>
+        </a>
+        <a class="doc-link" href="agent-access.md">
+          <div><strong>Agent access</strong><span>What <code>/operator</code> enables in a thread</span></div>
+          <b aria-hidden="true">→</b>
+        </a>
+        <a class="doc-link" href="remote-access.md">
+          <div><strong>Remote sessions</strong><span>Experimental SSH host and connection flow</span></div>
+          <b aria-hidden="true">→</b>
+        </a>
+        <a class="doc-link" href="../README.md">
+          <div><strong>README</strong><span>Project overview, status, and source layout</span></div>
+          <b aria-hidden="true">→</b>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <img src="../public/kernelcode.png" alt="" width="28" height="28" />
+        <span><strong>KernelCode</strong> · Linux desktop for OpenCode</span>
+      </div>
+      <div class="footer-meta">
+        <p>Version 0.21.0 · MIT license · <a href="https://github.com/yanhenrique-dev/KernelCode">GitHub</a></p>
+        <p><a href="#top">Back to top</a></p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
