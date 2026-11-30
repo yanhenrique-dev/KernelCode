@@ -74,7 +74,8 @@
         "src/app/App.tsx",
         "src/app/hooks/**",
         "src/app/model/**",
-        "src/app/data/**"
+        "src/app/data/**",
+        "src/app/overlays/**"
       ]
     },
     {
