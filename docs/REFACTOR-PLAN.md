@@ -219,3 +219,18 @@ Próxima fila: `SessionBody`/`SessionPane` → `RemoteSession` → `useSessionSu
 Gate: `check:all` verde; 50 testes em Body/Pane, 26 no Composer, 58 no submission, 100 no RemoteSession, 15 no Jira; `ui-to-bridge` caiu para 111/114.
 
 Próxima fila: segunda metade do `useSessionSubmission` (`events`/`runner`/`result`, meta < 300) → `RemoteSession` ainda tem `useRemoteTurnDispatch` (623) para uma segunda passada → `transcriptTurnView` (481) e `SessionTranscriptSurface` (326). Rust: `gitlab` → `azure_devops` → `fs/github`. App: overlays → layout/paines → views → shell.
+
+### Onda 5
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `useSessionSubmission.ts` | 878 | **89** + `events`/`runner`/`result` | `1c32c56` |
+| `useRemoteTurnDispatch.ts` | 623 | **206** | `c02f3fa` |
+| `transcriptTurnView.ts` | 481 | **300** + timing/fold/cards | `4cb7a18` |
+| `SessionTranscriptSurface.tsx` | 326 | **144** | `5807ea7` |
+| `gitlab.rs` | 1.396 | **32** + 7 módulos | `a9004eb` |
+| `TitleBar.tsx` | 1.096 | **217** | `45e8708` |
+
+Bridges: `connections.ts` caiu de 27 para 19 importadores; `worktrees.ts` voltou a 24/24. Gate: `check:all` verde, Rust 789, browser 6/6.
+
+Próxima fila: segunda passada de `submission/runner.ts` (858) e `useRemoteTurnCommands` (340) → `TitleTabStrip` (432). Chrome: `ProjectRail` (1.308) → `PaneTree` (1.328) → `Sidebar` (1.954). App: overlays → layout/paines → views → shell. Rust: `azure_devops` → `fs/github`.
