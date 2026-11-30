@@ -1,78 +1,48 @@
-import {
-  useCallback,
-  useRef,
-  type Dispatch,
-  type RefObject,
-  type SetStateAction,
-} from "react";
-import { flushSync } from "react-dom";
+import { useCallback, useRef } from "react";
 import { invoke } from "../../platform/tauri/invoke";
-import type { EditedResendCoordinator } from "../../features/sessions/model/editLastTurn";
-import type { HarnessEventQueue } from "../model/harnessFlush";
 import { trNow } from "../model/localeNow";
-import type { Submit, SubmitOptions } from "../model/submission";
+import type { SubmitOptions } from "../model/submission";
 import type { SubmissionAcceptance } from "../model/submissionAcceptance";
-import type {
-  Attachment,
-  Block,
-  Session,
-} from "../../features/sessions/model/session";
+import type { Attachment, Session } from "../../features/sessions/model/session";
 import type { HarnessEvent } from "../../integrations/harness";
 import type { ControlOutcome } from "../../features/orchestration/model/orchestration";
 import type { OrchestrationProposal } from "../../features/orchestration/model/orchestrationPlan";
-import { synchronizeProjectLocation } from "../../features/projects/data/projectLocation";
-import { useWorkspaceNavigation } from "./useWorkspaceNavigation";
-import {
-  currentWorkspace,
-  lastAssistantTextInTurn,
-  turnNeedsNoResponseNotice,
-  userTurnCards,
-  withPlanBuildTarget,
-  withPlanStatus,
-} from "../model/submissionFacts";
-import { remoteProjectFor } from "../../features/connections/model/remoteProjects";
-import { remoteSessionActions } from "../../features/connections/model/remoteSessionActions";
-import { nudgeWatchedFiles } from "../../features/files/model/fileWatch";
+import { applyHarnessEvent, canRewindHarnessLastTurn, cancelHarnessTurn, forgetHarnessSession, generateHarnessBranchName, isLiveHarness, pickTextHarness, promoteLastAssistantToPlan, rewindHarnessLastTurn, sendHarnessTurn, stopHarnessSession, stopStreaming } from "../../integrations/harness";
+import { buildPlanPrompt, isProviderFailureText, planTurnKey, planTurnPrompt } from "../../features/sessions/model/plan";
+import { prepareAttachments } from "../../features/sessions/model/attachments";
+import { beginSessionTurn, finishSessionTurn, flushSessionCheckpoint, notifyReviewChanged } from "../../features/sessions/model/checkpoint";
+import { sessionEditPaths } from "../../features/sessions/model/checkpointEdits";
+import { chooseHandoffBrief, completeHandoff, consumeHandoff, isPreparingHandoff, shouldAskOutgoingAgent, userMessagesAfterHandoff, wrapHandoffPrompt } from "../../features/sessions/model/handoff";
+import { requestOutgoingHandoff } from "../../features/sessions/model/handoffTurn";
 import { inboxAskPrompt } from "../../features/inbox/model/inboxAsk";
-import { isMonoSession, monoForSession, monoLook } from "../../features/monos/model/mono";
-import { MONO_PROMPT_VERSION, loadMonoFiles, monoContext, monoTurn, planAgentContext, recordAgentContext } from "../../features/monos/model/monoFiles";
-import { habitPostsContext, isHabitRun, unseenHabitPosts } from "../../features/monos/model/monoHabits";
-import { acknowledgeMonoMessage, enqueueMonoMessage } from "../../features/monos/model/monoMessaging";
-import { loadMonoRotation, planRotation, rotationReason, saveMonoRotation } from "../../features/monos/model/monoRotation";
-import { composeNoteMessage } from "../../features/notes";
-import { enableNotesAccess } from "../../features/notes/data/notesAccess";
+import { continuePrompt } from "../../features/sessions/model/inFlight";
+import { preparePrompt } from "../../features/sessions/model/promptPreparation";
+import { sessionWorkCwd } from "../../features/sessions/model/session";
+import { loadAgentNotesEnabled } from "../../features/settings/model/prefs";
+import { splitNativeCommand } from "../../integrations/harness/core/nativeCommands";
+import { createWorktree, detachSessionWorktree, namedWorktreeBranch, renameWorktreeBranch, temporaryWorktreeBranchName, worktreeDeletedExternally } from "../../features/source-control/model/worktrees";
 import { announceSessionFinished } from "../../features/notifications/data/notifications";
 import { orchestrator, shellPath } from "../../features/orchestration/model/orchestration";
 import { discoverOrchestrationSettings } from "../../features/orchestration/model/orchestrationCatalog";
-import { completeOrRepairOrchestrationProposal, completeOrchestrationProposal, orchestrationPlanningPrompt, orchestrationRepairPrompt, proposalBlock, withOrchestrationProposal } from "../../features/orchestration/model/orchestrationPlan";
+import { completeOrRepairOrchestrationProposal, completeOrchestrationProposal, orchestrationPlanningPrompt, orchestrationRepairPrompt, withOrchestrationProposal } from "../../features/orchestration/model/orchestrationPlan";
 import { looksLikeProject } from "../../features/projects/model/recents";
-import { upsertSession } from "../../features/sessions/data/sessionStore";
-import { displayAttachments, prepareAttachments } from "../../features/sessions/model/attachments";
-import { beginSessionTurn, finishSessionTurn, flushSessionCheckpoint, notifyReviewChanged } from "../../features/sessions/model/checkpoint";
-import { sessionEditPaths } from "../../features/sessions/model/checkpointEdits";
-import { createEditedResendAttempt } from "../../features/sessions/model/editLastTurn";
-import { appendPreparingHandoff, chooseHandoffBrief, completeHandoff, consumeHandoff, handoffTurnCard, isPreparingHandoff, pendingComposerSwitch, pendingHandoff, shouldAskOutgoingAgent, userMessagesAfterHandoff, wrapHandoffPrompt } from "../../features/sessions/model/handoff";
-import { requestOutgoingHandoff } from "../../features/sessions/model/handoffTurn";
-import { continuePrompt } from "../../features/sessions/model/inFlight";
-import { canSteerQueuedHead, dequeueQueuedMessage, queuedMessageForSubmit } from "../../features/sessions/model/messageQueue";
-import { resolveModel, saveRecentModelChoice } from "../../features/sessions/model/models";
-import { consumeOperatorCommand, operatorEnabledInThread } from "../../features/sessions/model/operatorCommand";
-import { buildPlanPrompt, isProviderFailureText, planTurnKey, planTurnPrompt } from "../../features/sessions/model/plan";
-import { preparePrompt } from "../../features/sessions/model/promptPreparation";
-import { deliverQueuedFollowUp } from "../../features/sessions/model/queuedFollowUp";
-import { SECOND_OPINION_TITLE } from "../../features/sessions/model/secondOpinion";
-import { HARNESS_LABEL, canReplaceSessionTitle, formatSessionTitle, sessionWorkCwd, titleFromPrompt } from "../../features/sessions/model/session";
-import { shouldGenerateSessionTitle } from "../../features/sessions/model/sessionTitle";
-import { resolveLinkedWorkItem } from "../../features/sessions/data/sessionWorkItem";
-import { loadAgentNotesEnabled } from "../../features/settings/model/prefs";
-import { loadFollowUpBehavior } from "../../features/settings/model/settings";
-import { isNativeCommandPrompt } from "../../features/skills/model/skills";
-import { splitNativeCommand } from "../../integrations/harness/core/nativeCommands";
-import { createWorktree, detachSessionWorktree, namedWorktreeBranch, renameWorktreeBranch, temporaryWorktreeBranchName, worktreeDeletedExternally } from "../../features/source-control/model/worktrees";
-import { appendSteerUser, appendUser, applyHarnessEvent, canQueueHarnessTurn, canRewindHarnessLastTurn, canSteerHarness, queueHarnessTurn, cancelHarnessTurn, forgetHarnessSession, generateHarnessBranchName, generateHarnessTitle, isLiveHarness, pickTextHarness, promoteLastAssistantToPlan, rewindHarnessLastTurn, sendHarnessTurn, steerHarnessTurn, stopHarnessSession, stopStreaming } from "../../integrations/harness";
+import { enableNotesAccess } from "../../features/notes/data/notesAccess";
+import { nudgeWatchedFiles } from "../../features/files/model/fileWatch";
+import { habitPostsContext, isHabitRun, unseenHabitPosts } from "../../features/monos/model/monoHabits";
+import { monoForSession, monoLook } from "../../features/monos/model/mono";
+import { MONO_PROMPT_VERSION, loadMonoFiles, monoContext, monoTurn, planAgentContext, recordAgentContext } from "../../features/monos/model/monoFiles";
+import { saveMonoRotation } from "../../features/monos/model/monoRotation";
 import { notifyGitChanged } from "../../platform/tauri/fs";
-import { isEqualOrInside, pathKey } from "../../shared/lib/paths";
-import { submitAfterProjectSync } from "../model/submissionAcceptance";
+import { pathKey } from "../../shared/lib/paths";
+import { currentWorkspace, lastAssistantTextInTurn, turnNeedsNoResponseNotice, withPlanStatus } from "../model/submissionFacts";
+import { prepareSubmission } from "./submission/admission";
+import { settleOfflineTurn } from "./submission/gate";
+import { buildProposalDraft, insertProposalDraft } from "./submission/plan";
+import { buildOptimisticTurn, commitOptimistic, lockEditedResend, restoreOptimisticSession } from "./submission/optimistic";
+import { launchTitleGeneration } from "./submission/title";
+import type { SessionSubmitDeps } from "./submission/types";
+
+export type { SessionSubmitDeps };
 
 /**
  * One short line of system context for opt-in, read-only Notes access. No note
@@ -82,45 +52,6 @@ export function agentNotesPrompt(): string | null {
   if (!loadAgentNotesEnabled()) return null;
   return "<kernelcode_notes>Notes access is on. Use the KernelCode CLI `notes list` and `notes read <id>` to read notes from this project and notes with no project; notes from other projects are not available. Read-only: no note bodies are included here.</kernelcode_notes>";
 }
-
-export type SessionSubmitDeps = {
-  state: {
-    sessionsRef: RefObject<Session[]>;
-    setSessions: Dispatch<SetStateAction<Session[]>>;
-  };
-  refs: {
-    activeSessionIdRef: RefObject<string | undefined>;
-    removingSessionIds: RefObject<Set<string>>;
-    removingWorktreePaths: RefObject<Set<string>>;
-    switchingWorktrees: RefObject<Map<string, string>>;
-    stopSettlingRef: RefObject<Map<string, Promise<unknown>>>;
-    turnGen: RefObject<Map<string, number>>;
-    projectLocationSyncs: RefObject<
-      Map<string, ReturnType<typeof synchronizeProjectLocation>>
-    >;
-  };
-  flows: {
-    applyProjectLocationChange: (from: string, to: string) => Promise<void>;
-    dismissNoticesForContinuedSession: (sessionId: string) => void;
-    enqueueHarnessEvent: HarnessEventQueue["enqueue"];
-    flushHarnessEvents: HarnessEventQueue["flush"];
-    submitAfterProjectSyncRef: RefObject<Submit>;
-  };
-  editing: { editedResends: EditedResendCoordinator };
-  workspace: {
-    workspaceNavigation: ReturnType<typeof useWorkspaceNavigation>;
-    workspacePins: RefObject<Map<string, string>>;
-  };
-  helpers: {
-    trackSessionEdits: (
-      sessionId: string,
-      cwd: string,
-      event: HarnessEvent,
-    ) => void;
-    nudgeWorkspace: (cwd?: string) => void;
-    nudgeOpenEditors: (event: HarnessEvent, cwd: string) => void;
-  };
-};
 
 /**
  * Submits a turn to a session's provider.
@@ -163,924 +94,122 @@ export function useSessionSubmit(deps: SessionSubmitDeps) {
       const { editedResends } = editing;
       const { workspaceNavigation, workspacePins } = workspace;
       const { trackSessionEdits, nudgeWorkspace, nudgeOpenEditors } = helpers;
-      const remote = sessionsRef.current.find(
-        (session) => session.id === sessionId,
-      );
-      if (remote && remoteProjectFor(remote.cwd))
-        return !!remoteSessionActions(sessionId)?.submit(
-          text,
-          attachments,
-          options,
-        );
-      if (editedResends.isActive(sessionId)) return false;
-      // Output already received belongs before the submitted user message.
-      // Flush before reading the session too, since pending errors can settle it.
-      flushHarnessEvents();
-      const controlError = orchestrator.submissionError(
+
+      const decision = prepareSubmission({
         sessionId,
-        options?.managed,
-      );
-      if (controlError) {
-        enqueueHarnessEvent(sessionId, { type: "status", text: controlError });
-        flushHarnessEvents();
-        return false;
-      }
-      // Look up the managed target once; the checks below and `storedCurrent`
-      // both need the same snapshot and nothing between them mutates the list.
-      const managedTarget = options?.managed
-        ? sessionsRef.current.find((s) => s.id === sessionId)
-        : undefined;
-      if (options?.managed) {
-        if (
-          !managedTarget ||
-          managedTarget.busy ||
-          managedTarget.pendingSwitch ||
-          isPreparingHandoff(managedTarget) ||
-          removingSessionIds.current.has(sessionId)
-        ) {
-          options.onSettled?.({
-            status: "failed",
-            text: "",
-            error: trNow("app.gate.session.unavailable"),
-          });
-          return false;
-        }
-      }
-      if (
-        removingSessionIds.current.has(sessionId) ||
-        switchingWorktrees.current.has(sessionId) ||
-        workspaceNavigation.isSwitching(sessionId)
-      )
-        return false;
-      const storedCurrent = options?.managed
-        ? managedTarget
-        : sessionsRef.current.find((s) => s.id === sessionId);
-      if (options?.appRequestId && storedCurrent?.busy) return false;
-      if (
-        options?.ciRepair &&
-        storedCurrent &&
-        (storedCurrent.busy ||
-          storedCurrent.pendingSwitch ||
-          isPreparingHandoff(storedCurrent))
-      )
-        return false;
-      if (
-        !storedCurrent ||
-        storedCurrent.worktreeRemoved ||
-        [...removingWorktreePaths.current].some((path) =>
-          isEqualOrInside(sessionWorkCwd(storedCurrent), path),
-        )
-      )
-        return false;
-      const draftBlock = options?.draftBlockId
-        ? storedCurrent.blocks.find(
-            (block) =>
-              block.id === options.draftBlockId &&
-              block.role === "user" &&
-              block.draft,
-          )
-        : undefined;
-      if (options?.draftBlockId && !draftBlock) return false;
-      const draftCleared = draftBlock
-        ? {
-            ...storedCurrent,
-            blocks: storedCurrent.blocks.filter(
-              (block) => block.id !== draftBlock.id,
-            ),
-          }
-        : storedCurrent;
-      let current = options?.buildTarget
-        ? withPlanBuildTarget(draftCleared, options.buildTarget)
-        : draftCleared;
-      const editedResend = options?.resendEdited
-        ? createEditedResendAttempt(current, options.onResendRejected)
-        : undefined;
-      if (options?.resendEdited && !editedResend) return false;
-      const editedProviderTurnId = editedResend?.providerTurnId;
-      if (editedResend) {
-        current = { ...current, blocks: editedResend.blocks };
-      }
-      const intent = options?.intent ?? "default";
-      if (intent === "orchestrate") {
-        try {
-          const run = orchestrator.forSession(sessionId);
-          if (run && ["active", "paused"].includes(run.status))
-            throw new Error(
-              trNow("app.gate.proposal.stop_current"),
-            );
-        } catch (error) {
-          enqueueHarnessEvent(sessionId, {
-            type: "status",
-            text: error instanceof Error ? error.message : String(error),
-          });
-          flushHarnessEvents();
-          return false;
-        }
-      }
-      const approvedPlan = options?.planBlockId
-        ? current.blocks.find(
-            (block) =>
-              block.id === options.planBlockId && block.role === "plan",
-          )
-        : undefined;
-      if (intent === "build" && !approvedPlan?.text.trim()) return false;
-      if (options?.queuedMessageId) {
-        const mode =
-          options.followUpBehavior === "steer" ? "steer" : "dispatch";
-        if (!queuedMessageForSubmit(current, options.queuedMessageId, mode)) {
-          return false;
-        }
-      }
-      const noteCard =
-        options && "noteCard" in options ? options.noteCard : current.noteCard;
-      const handoffCard =
-        options && "handoffCard" in options
-          ? options.handoffCard
-          : current.handoffCard;
-      if (
-        !text.trim() &&
-        attachments.length === 0 &&
-        !noteCard &&
-        !handoffCard
-      ) {
-        return false;
-      }
-      if (isPreparingHandoff(current)) return false;
-      saveRecentModelChoice(current.harness, current.model);
-      const initialWorkCwd = sessionWorkCwd(current);
-      const createDraftWorktree =
-        !current.worktreeCwd && current.workspaceMode === "worktree";
-      const submittedText = intent === "build" ? trNow("session.auto_message.build_plan") : text;
-      const operatorCommand = consumeOperatorCommand(submittedText);
-      if (
-        operatorCommand.matched &&
-        (intent !== "default" ||
-          current.orchestrationLeadId ||
-          current.inboxAsk ||
-          orchestrator.run(sessionId))
-      ) {
-        enqueueHarnessEvent(sessionId, {
-          type: "status",
-          text: trNow("app.operator_conditional"),
-        });
-        flushHarnessEvents();
-        return false;
-      }
-      // The Mono has app access in every turn, without the command.
-      const mono = isMonoSession(sessionId);
-      const queuedMonoMessage =
-        mono && options?.queuedMessageId
-          ? current.queuedMessages?.find(
-              (message) => message.id === options.queuedMessageId,
-            )
-          : undefined;
-      const operatorAccess =
-        operatorCommand.matched ||
-        mono ||
-        operatorEnabledInThread(current.blocks);
-      const monoFirstTurn =
-        mono &&
-        !current.blocks.some((block) => block.role === "user" && !block.draft);
-      const promptText = operatorCommand.matched
-        ? operatorCommand.text.trim() ||
-          trNow("operator.cli.explain")
-        : submittedText;
-      const rawCommand =
-        !operatorCommand.matched &&
-        isNativeCommandPrompt(submittedText, current.harness);
-      const ciContext = options?.ciRepair?.prompt ?? options?.ciContext;
-      const harnessText =
-        options?.ciRepair?.prompt ??
-        (rawCommand ? submittedText : composeNoteMessage(noteCard, promptText));
-
-      const pendingSwitch = pendingComposerSwitch(current);
-
-      // A Mono accepts consecutive messages before its provider is connected.
-      // The pending head is delivered once ready; later messages cannot overtake it.
-      if (
-        mono &&
-        !options?.queuedMessageId &&
-        (current.busy || current.queuedMessages?.length)
-      ) {
-        const next = sessionsRef.current.map((session) =>
-          session.id === sessionId
-            ? enqueueMonoMessage(
-                {
-                  ...session,
-                  inboxCard: rawCommand ? session.inboxCard : undefined,
-                  noteCard: rawCommand ? session.noteCard : undefined,
-                  handoffCard: rawCommand ? session.handoffCard : undefined,
-                },
-                {
-                  id: crypto.randomUUID(),
-                  text,
-                  attachments,
-                  noteCard,
-                  handoffCard,
-                  intent,
-                },
-                rawCommand ? undefined : userTurnCards(noteCard),
-              )
-            : session,
-        );
-        sessionsRef.current = next;
-        setSessions(next);
-        dismissNoticesForContinuedSession(sessionId);
-        return true;
-      }
-
-      if (mono && current.busy && options?.queuedMessageId) {
-        const message = current.queuedMessages?.find(
-          (entry) => entry.id === options.queuedMessageId,
-        );
-        if (
-          !message ||
-          !canSteerQueuedHead(current) ||
-          !canSteerHarness(current.harness) ||
-          operatorCommand.matched
-        )
-          return false;
-        const gen = turnGen.current.get(sessionId);
-        const change = (update: (session: Session) => Session) => {
-          const next = sessionsRef.current.map((session) =>
-            session.id === sessionId ? update(session) : session,
-          );
-          sessionsRef.current = next;
-          setSessions(next);
-        };
-        return deliverQueuedFollowUp({
-          message,
-          current: () =>
-            sessionsRef.current.find((session) => session.id === sessionId),
-          isCurrentTurn: () => turnGen.current.get(sessionId) === gen,
-          prepare: async () => {
-            const latest = sessionsRef.current.find(
-              (session) => session.id === sessionId,
-            );
-            if (latest) await upsertSession(latest);
-            return {
-              attachments: await prepareAttachments(attachments),
-              ...(await preparePrompt(harnessText, {
-                harness: current.harness,
-                sessionId,
-                cwd: initialWorkCwd,
-              })),
-            };
-          },
-          steer: (prepared) =>
-            steerHarnessTurn({
-              harness: current.harness,
-              sessionId,
-              cwd: initialWorkCwd,
-              model: current.model,
-              modelSettings: current.modelSettings,
-              text: inboxAskPrompt(
-                rawCommand ? undefined : current.inboxAsk,
-                prepared.text,
-              ),
-              attachments: prepared.attachments,
-              skillIds: prepared.skillIds,
-            }),
-          delivered: () => {
-            change((session) =>
-              acknowledgeMonoMessage(session, message, {
-                mode: "follow-up",
-                text: submittedText,
-                attachments: displayAttachments(attachments),
-                cards: userTurnCards(noteCard),
-              }),
-            );
-            flushHarnessEvents();
-          },
-          deferred: () =>
-            change((session) => ({ ...session, turnReady: false })),
-          failed: (error) =>
-            change((session) => ({
-              ...session,
-              queueStatus: "paused",
-              queuedMessages: session.queuedMessages?.map((entry) =>
-                entry.id === message.id ? { ...entry, error } : entry,
-              ),
-            })),
-        });
-      }
-
-      if (current.busy && !pendingSwitch) {
-        if (
-          operatorCommand.matched &&
-          options?.queuedMessageId &&
-          options.followUpBehavior === "steer"
-        ) {
-          enqueueHarnessEvent(sessionId, {
-            type: "status",
-            text: trNow("app.operator_queued"),
-          });
-          flushHarnessEvents();
-          return false;
-        }
-        const nativeQueue =
-          !mono &&
-          intent === "default" &&
-          !rawCommand &&
-          !operatorCommand.matched &&
-          !current.worktreePreparing &&
-          !current.queuedMessages?.length &&
-          canQueueHarnessTurn({
-            harness: current.harness,
-            sessionId,
-            cwd: initialWorkCwd,
-            model: current.model,
-            modelSettings: current.modelSettings,
-            runtimeMode: current.runtimeMode,
-          });
-        if (nativeQueue) {
-          // The provider owns the queue now. Keep the row visible here until
-          // its own user-message event says the turn started, then move the
-          // block into the transcript at that exact point; appending it now
-          // would place it before the running turn's answer.
-          const visible = displayAttachments(attachments);
-          const cards = userTurnCards(noteCard);
-          const admittedBlock = appendSteerUser(
-            { ...current, blocks: [] },
-            submittedText,
-            visible,
-            cards,
-          ).blocks[0];
-          const queuedId = crypto.randomUUID();
-          const nextSessions: Session[] = sessionsRef.current.map(
-            (session): Session => {
-            if (session.id !== sessionId) return session;
-            return {
-              ...session,
-              inboxCard: undefined,
-              noteCard: undefined,
-              handoffCard: undefined,
-              queuedMessages: [
-                ...(session.queuedMessages ?? []),
-                {
-                  id: queuedId,
-                  text: submittedText,
-                  attachments,
-                  noteCard,
-                  handoffCard,
-                  intent,
-                  admitted: true,
-                  admittedBlock,
-                },
-              ],
-              queueStatus:
-                session.queueStatus === "paused" ? "paused" : "active",
-            };
-          });
-          sessionsRef.current = nextSessions;
-          setSessions(nextSessions);
-          dismissNoticesForContinuedSession(sessionId);
-          void (async () => {
-            try {
-              const prepared = await prepareAttachments(attachments);
-              const prompt = await preparePrompt(harnessText, {
-                harness: current.harness,
-                sessionId,
-                cwd: initialWorkCwd,
-              });
-              const admittedId = await queueHarnessTurn({
-                harness: current.harness,
-                sessionId,
-                cwd: initialWorkCwd,
-                model: current.model,
-                modelSettings: current.modelSettings,
-                runtimeMode: current.runtimeMode,
-                ephemeral: current.ephemeral === true,
-                text: inboxAskPrompt(current.inboxAsk, prompt.text),
-                attachments: prepared,
-                skillIds: prompt.skillIds,
-              });
-              const updated: Session[] = sessionsRef.current.map(
-                (session): Session =>
-                session.id === sessionId
-                  ? {
-                      ...session,
-                      queuedMessages: session.queuedMessages?.map((message) =>
-                        message.id === queuedId
-                          ? { ...message, admittedId }
-                          : message,
-                      ),
-                    }
-                  : session,
-              );
-              sessionsRef.current = updated;
-              setSessions(updated);
-            } catch (error: unknown) {
-              const message =
-                error instanceof Error
-                  ? error.message
-                  : `${current.harness} could not queue the follow-up`;
-              const failed: Session[] = sessionsRef.current.map(
-                (session): Session =>
-                session.id === sessionId
-                  ? {
-                      ...session,
-                      queueStatus: "paused",
-                      queuedMessages: session.queuedMessages?.map((entry) =>
-                        entry.id === queuedId
-                          ? { ...entry, admitted: false, error: message }
-                          : entry,
-                      ),
-                    }
-                  : session,
-              );
-              sessionsRef.current = failed;
-              setSessions(failed);
-              enqueueHarnessEvent(sessionId, {
-                type: "session.error",
-                message,
-              });
-              flushHarnessEvents();
-            }
-          })();
-          return true;
-        }
-        const steerable =
-          isLiveHarness(current.harness) && canSteerHarness(current.harness);
-        const followUpBehavior =
-          current.worktreePreparing ||
-          intent === "plan" ||
-          intent === "orchestrate" ||
-          operatorCommand.matched
-            ? "queue"
-            : // The agent has yielded and only background work is left, which
-              // may never end (a dev server). Queuing would park the message
-              // behind it, so hand it to the agent now.
-              current.backgroundTasks?.length
-              ? "steer"
-              : // Messaging a Mono mid-reply is like texting a friend twice:
-                // it reads the new message now, or right after if it can't.
-                mono
-                ? steerable
-                  ? "steer"
-                  : "queue"
-                : (options?.followUpBehavior ?? loadFollowUpBehavior());
-        if (followUpBehavior === "queue") {
-          setSessions((prev) =>
-            prev.map((s) =>
-              s.id === sessionId
-                ? {
-                    ...s,
-                    inboxCard: rawCommand ? s.inboxCard : undefined,
-                    noteCard: rawCommand ? s.noteCard : undefined,
-                    handoffCard: rawCommand ? s.handoffCard : undefined,
-                    queuedMessages: [
-                      ...(s.queuedMessages ?? []),
-                      {
-                        id: crypto.randomUUID(),
-                        text,
-                        attachments,
-                        noteCard,
-                        handoffCard,
-                        intent,
-                      },
-                    ],
-                    queueStatus:
-                      s.queueStatus === "paused" ? "paused" : "active",
-                  }
-                : s,
-            ),
-          );
-          dismissNoticesForContinuedSession(sessionId);
-          return true;
-        }
-        if (!steerable) {
-          // Harnesses that cannot steer (fx) used to drop the message on the
-          // floor here, so a follow-up sent mid-turn just vanished. Say so.
-          enqueueHarnessEvent(sessionId, {
-            type: "status",
-            text: trNow("app.session.followup_midturn", {
-              harness: current.harness,
-            }),
-          });
-          flushHarnessEvents();
-          return false;
-        }
-        dismissNoticesForContinuedSession(sessionId);
-        const visible = displayAttachments(attachments);
-        const cards = userTurnCards(noteCard);
-        const nextSessions = sessionsRef.current.map((s) => {
-          if (s.id !== sessionId) return s;
-          let next: Session = {
-            ...s,
-            inboxCard: rawCommand ? s.inboxCard : undefined,
-            noteCard: rawCommand ? s.noteCard : undefined,
-            handoffCard: rawCommand ? s.handoffCard : undefined,
-          };
-          if (options?.queuedMessageId) {
-            next = dequeueQueuedMessage(next, options.queuedMessageId);
-          }
-          return appendSteerUser(next, submittedText, visible, cards);
-        });
-        sessionsRef.current = nextSessions;
-        setSessions(nextSessions);
-        void (async () => {
-          try {
-            const prepared = await prepareAttachments(attachments);
-            const prompt = await preparePrompt(harnessText, {
-              harness: current.harness,
-              sessionId,
-              cwd: initialWorkCwd,
-            });
-            await steerHarnessTurn({
-              harness: current.harness,
-              sessionId,
-              cwd: initialWorkCwd,
-              model: current.model,
-              modelSettings: current.modelSettings,
-              text: inboxAskPrompt(
-                rawCommand ? undefined : current.inboxAsk,
-                prompt.text,
-              ),
-              attachments: prepared,
-              skillIds: prompt.skillIds,
-            });
-          } catch (error: unknown) {
-            const message =
-              error instanceof Error
-                ? error.message
-                : `${current.harness} could not steer the active turn`;
-            enqueueHarnessEvent(sessionId, {
-              type: "session.error",
-              message,
-            });
-            flushHarnessEvents();
-          }
-        })();
-        return true;
-      }
-
-      if (
-        !options?.projectLocationReady &&
-        looksLikeProject(current.cwd) &&
-        !current.worktreeCwd
-      ) {
-        const key = pathKey(current.cwd);
-        let sync = projectLocationSyncs.current.get(key);
-        if (!sync) {
-          sync = synchronizeProjectLocation(current.cwd);
-          projectLocationSyncs.current.set(key, sync);
-          void sync.then(
-            () => projectLocationSyncs.current.delete(key),
-            () => projectLocationSyncs.current.delete(key),
-          );
-        }
-        return submitAfterProjectSync({
-          cwd: current.cwd,
-          sync,
-          applyLocationChange: applyProjectLocationChange,
-          submit: async () => {
-            const accepted = await submitAfterProjectSyncRef.current(
-              sessionId,
-              text,
-              attachments,
-              { ...options, projectLocationReady: true },
-            );
-            if (!accepted) {
-              editedResend?.reject();
-              options?.onSettled?.({
-                status: "failed",
-                text: "",
-                error: trNow("app.gate.turn.request_pending"),
-              });
-            }
-            return accepted;
-          },
-          onError: (error: unknown) => {
-            const message =
-              error instanceof Error
-                ? error.message
-                : trNow("app.gate.folder.unavailable");
-            enqueueHarnessEvent(sessionId, {
-              type: "session.error",
-              message,
-            });
-            flushHarnessEvents();
-            editedResend?.reject();
-            options?.onSettled?.({
-              status: "failed",
-              text: "",
-              error: message,
-            });
-          },
-        });
-      }
-
-      // A Mono's chat never ends, but the provider session behind it does:
-      // once it fills most of the model's context window, this turn starts
-      // a fresh one, briefed on where the conversation was.
-      const monoRotationReason =
-        mono && !pendingSwitch && !editedResend
-          ? rotationReason(current)
-          : undefined;
-      const monoRotation = monoRotationReason
-        ? planRotation(
-            current.blocks,
-            loadMonoRotation(sessionId),
-            monoRotationReason,
-            Date.now(),
-          )
-        : undefined;
+        text,
+        attachments,
+        options,
+        ports: {
+          sessionsRef,
+          setSessions,
+          removingSessionIds: removingSessionIds.current,
+          removingWorktreePaths: removingWorktreePaths.current,
+          switchingWorktrees: switchingWorktrees.current,
+          isSwitchingNavigation: (id) => workspaceNavigation.isSwitching(id),
+          editedResends,
+          enqueueHarnessEvent,
+          flushHarnessEvents,
+          turnGen,
+          dismissNoticesForContinuedSession,
+          projectLocationSyncs,
+          applyProjectLocationChange,
+          submitAfterProjectSync: () => submitAfterProjectSyncRef.current,
+        },
+      });
+      if (decision.kind === "acceptance") return decision.acceptance;
+      const { candidate, plan, monoRotation } = decision;
+      const {
+        editedResend,
+        editedProviderTurnId,
+        intent,
+        approvedPlan,
+        handoffCard,
+      } = candidate;
+      let current = candidate.current;
+      const {
+        mono,
+        monoFirstTurn,
+        harnessText,
+        rawCommand,
+        operatorAccess,
+        operatorCommand,
+        pendingSwitch,
+        initialWorkCwd,
+        createDraftWorktree,
+        live,
+        queuedHandoff,
+      } = plan;
 
       const gen = (turnGen.current.get(sessionId) ?? 0) + 1;
       turnGen.current.set(sessionId, gen);
       const proposalId =
         intent === "orchestrate" ? crypto.randomUUID() : undefined;
       let proposalDraft: OrchestrationProposal | undefined = proposalId
-        ? {
-            version: 1,
-            leadId: sessionId,
-            cwd: current.cwd,
+        ? buildProposalDraft({
+            proposalId,
+            sessionId,
+            session: current,
             checkoutCwd: initialWorkCwd,
             request: harnessText,
-            author: {
-              harness: current.harness,
-              model: current.model,
-              name: resolveModel(current.harness, current.model).name,
-            },
-            settings: { choices: [], maxWorkers: 2 },
-            status: "planning",
-            title: trNow("app.orchestration_plan"),
-            summary: "",
-            tasks: [],
-          }
+          })
         : undefined;
-      const isFirstTurn = current.blocks.length === 0;
-      const placeholderTitle =
-        canReplaceSessionTitle(
-          current.title,
-          current.harness,
-          HARNESS_LABEL[current.harness],
-        ) || !!draftBlock;
-      const titleSeed =
-        isFirstTurn &&
-        !current.inboxCard &&
-        !current.noteCard &&
-        placeholderTitle
-          ? titleFromPrompt(
-              operatorCommand.matched ? promptText : submittedText,
-              current.harness,
-              attachments,
-            )
-          : current.title;
-      const visible = displayAttachments(attachments);
-      const card =
-        options?.secondOpinion ??
-        (handoffCard ? handoffTurnCard(handoffCard) : undefined);
-      const visibleText = operatorCommand.matched
-        ? promptText
-        : card?.kind === "handoff"
-          ? submittedText
-          : card
-            ? SECOND_OPINION_TITLE
-            : submittedText;
-      const cards = {
-        ...(rawCommand ? undefined : userTurnCards(noteCard, card)),
-        ...(ciContext ? { ciContext } : {}),
-        ...(operatorCommand.matched ? { kernelcode: true } : {}),
-        ...(intent === "plan" || intent === "orchestrate" ? { intent } : {}),
-        ...(options?.appRequestId
-          ? { appRequestId: options.appRequestId }
-          : {}),
-        // The orchestrator writes these turns, not the user; hide them.
-        ...(options?.managed || options?.monoSessionCompletion
-          ? { internal: true }
-          : {}),
-        ...(options?.monoSessionCompletion
-          ? { monoSessionCompletion: options.monoSessionCompletion }
-          : {}),
-      };
-      const live = isLiveHarness(current.harness);
-      const queuedHandoff =
-        live && !pendingSwitch ? pendingHandoff(current) : null;
 
       if (pendingSwitch && current.busy) {
         void cancelHarnessTurn(pendingSwitch.from, sessionId);
       }
 
       dismissNoticesForContinuedSession(sessionId);
-      const commitSubmittedTurn = () => {
-        setSessions((prev) =>
-          prev.map((s) => {
-            if (s.id !== sessionId) return s;
-            const draftRemoved = draftBlock
-              ? {
-                  ...s,
-                  blocks: s.blocks.filter(
-                    (block) => block.id !== draftBlock.id,
-                  ),
-                }
-              : s;
-            const selected = options?.buildTarget
-              ? withPlanBuildTarget(draftRemoved, options.buildTarget)
-              : draftRemoved;
-            const titled = isFirstTurn ? titleSeed : selected.title;
-            let next: Session = {
-              ...selected,
-              usageLimit: undefined,
-              worktreePreparing: createDraftWorktree
-                ? true
-                : selected.worktreePreparing,
-              inboxCard:
-                rawCommand || options?.ciRepair ? s.inboxCard : undefined,
-              noteCard:
-                rawCommand || options?.ciRepair ? s.noteCard : undefined,
-              handoffCard:
-                rawCommand || options?.ciRepair ? s.handoffCard : undefined,
-            };
-            if (editedResend) {
-              next = editedResend.replace(next);
-            }
-            if (approvedPlan && intent === "build") {
-              next = {
-                ...next,
-                blocks: next.blocks.map((block) =>
-                  block.id === approvedPlan.id && block.role === "plan"
-                    ? {
-                        ...block,
-                        plan: {
-                          ...(block.plan ?? { status: "ready" as const }),
-                          status: "building" as const,
-                          approvedText: block.text,
-                        },
-                      }
-                    : block,
-                ),
-              };
-            }
-            if (options?.queuedMessageId) {
-              next = dequeueQueuedMessage(next, options.queuedMessageId);
-            }
-            if (!live) {
-              return {
-                ...next,
-                title: titled,
-                pendingSwitch: undefined,
-                busy: false,
-                blocks: [
-                  ...next.blocks,
-                  ...(queuedMonoMessage?.blockId
-                    ? []
-                    : [
-                        {
-                          id: crypto.randomUUID(),
-                          role: "user",
-                          text: visibleText,
-                          ...(visible.length > 0
-                            ? { attachments: visible }
-                            : {}),
-                          ...cards,
-                        } as Block,
-                      ]),
-                  {
-                    id: crypto.randomUUID(),
-                    role: "system",
-                    text: trNow("app.session.not_connected", {
-                      harness: next.harness,
-                    }),
-                    notice: "error",
-                  },
-                ],
-              };
-            }
-            if (pendingSwitch) {
-              const sealed = stopStreaming({
-                ...next,
-                title: titled,
-                pendingSwitch: undefined,
-              });
-              const prepared = appendPreparingHandoff(
-                sealed,
-                pendingSwitch.from,
-                next.harness,
-              );
-              return queuedMonoMessage
-                ? acknowledgeMonoMessage(prepared, queuedMonoMessage, {
-                    mode: "new-turn",
-                    text: visibleText,
-                    attachments: visible,
-                    cards,
-                  })
-                : appendUser(prepared, visibleText, visible, cards);
-            }
-            return queuedMonoMessage
-              ? acknowledgeMonoMessage(
-                  { ...next, title: titled },
-                  queuedMonoMessage,
-                  {
-                    mode: "new-turn",
-                    text: visibleText,
-                    attachments: visible,
-                    cards,
-                  },
-                )
-              : appendUser(
-                  { ...next, title: titled },
-                  visibleText,
-                  visible,
-                  cards,
-                );
-          }),
-        );
-      };
+      const optimisticTurn = buildOptimisticTurn({
+        sessionId,
+        candidate,
+        plan,
+        options,
+      });
+      const commitSubmittedTurn = () =>
+        commitOptimistic({ turn: optimisticTurn, setSessions });
       if (!options?.resendEdited) {
-        flushSync(commitSubmittedTurn);
+        commitSubmittedTurn();
       }
 
-      const launchTitleGeneration = (workCwd: string) => {
-        if (
-          !live ||
-          !shouldGenerateSessionTitle(
-            isFirstTurn,
-            placeholderTitle,
-            options?.refreshTitle,
-          )
-        ) {
-          return;
-        }
-        const titleMessage =
-          harnessText || attachments.map((file) => file.name).join(", ");
-        void generateHarnessTitle(current.harness, {
+      const generateTitle = (workCwd: string) =>
+        launchTitleGeneration({
           sessionId,
-          cwd: workCwd,
-          message: titleMessage,
-        })
-          .then(async (generated) => {
-            if (
-              options?.refreshTitle &&
-              !isFirstTurn &&
-              turnGen.current.get(sessionId) !== gen
-            ) {
-              return;
-            }
-            const linkedWorkItem = await resolveLinkedWorkItem(
-              titleMessage,
-              workCwd,
-              generated?.workItem ?? null,
-            );
-            if (!generated && !linkedWorkItem) return;
-            setSessions((prev) =>
-              prev.map((s) => {
-                if (s.id !== sessionId) return s;
-                let next = s;
-                if (
-                  generated &&
-                  (options?.refreshTitle ||
-                    canReplaceSessionTitle(s.title, s.harness, titleSeed))
-                ) {
-                  next = {
-                    ...next,
-                    title: formatSessionTitle(s.harness, generated.title),
-                  };
-                }
-                if (linkedWorkItem && !next.linkedWorkItem) {
-                  next = { ...next, linkedWorkItem };
-                }
-                return next;
-              }),
-            );
-          })
-          .catch(() => undefined);
-      };
+          harness: current.harness,
+          live,
+          isFirstTurn: plan.isFirstTurn,
+          placeholderTitle: plan.placeholderTitle,
+          titleSeed: plan.titleSeed,
+          refreshTitle: options?.refreshTitle,
+          harnessText,
+          attachments,
+          gen,
+          turnGen,
+          setSessions,
+          workCwd,
+        });
 
       if (!live) {
-        if (pendingSwitch) {
-          void forgetHarnessSession(pendingSwitch.from, sessionId);
-        }
-        editedResend?.reject();
-        options?.onSettled?.({
-          status: "failed",
-          text: "",
-          error: trNow("app.gate.turn.harness_offline"),
+        settleOfflineTurn({
+          sessionId,
+          pendingSwitch,
+          editedResend,
+          onSettled: options?.onSettled,
         });
         return true;
       }
       if (editedResend && canRewindHarnessLastTurn(current.harness)) {
         editedResends.start(sessionId);
-        const locked = sessionsRef.current.map((session) =>
-          session.id === sessionId ? { ...session, busy: true } : session,
-        );
-        sessionsRef.current = locked;
-        setSessions(locked);
+        lockEditedResend({ sessionId, sessionsRef, setSessions });
       }
 
       if (proposalId && proposalDraft) {
-        const draft = proposalDraft;
-        setSessions((prev) =>
-          prev.map((session) =>
-            session.id === sessionId
-              ? {
-                  ...session,
-                  blocks: [...session.blocks, proposalBlock(proposalId, draft)],
-                }
-              : session,
-          ),
-        );
+        insertProposalDraft({
+          sessionId,
+          proposalId,
+          draft: proposalDraft,
+          setSessions,
+        });
       }
 
       let controlOutcome: ControlOutcome = {
@@ -1147,7 +276,7 @@ export function useSessionSubmit(deps: SessionSubmitDeps) {
             })
             .catch(() => undefined);
         }
-        launchTitleGeneration(workCwd);
+        generateTitle(workCwd);
         if (turnGen.current.get(sessionId) !== gen) return;
         if (proposalDraft && proposalId) {
           const settings = await discoverOrchestrationSettings();
@@ -1269,7 +398,7 @@ export function useSessionSubmit(deps: SessionSubmitDeps) {
         };
         const acceptEditedResend = () => {
           if (!editedResend || editedResend.isAccepted()) return;
-          flushSync(commitSubmittedTurn);
+          commitSubmittedTurn();
           editedResend.markAccepted();
           for (const event of pendingEditedEvents) applyTurnEvent(event);
           pendingEditedEvents.length = 0;
@@ -1283,13 +412,7 @@ export function useSessionSubmit(deps: SessionSubmitDeps) {
           const recovered = previous
             ? editedResend.recoverAfterFailure(previous)
             : undefined;
-          flushSync(() => {
-            setSessions((prev) =>
-              prev.map((session) =>
-                session.id === sessionId && recovered ? recovered : session,
-              ),
-            );
-          });
+          restoreOptimisticSession({ sessionId, recovered, setSessions });
         };
 
         const checkpointTurnId =
@@ -1543,7 +666,8 @@ export function useSessionSubmit(deps: SessionSubmitDeps) {
                 await sendTurn(repairPrompt, []);
                 if (providerFailureSeen)
                   throw new Error(
-                    controlOutcome.error ?? trNow("app.gate.proposal.repair_failed"),
+                    controlOutcome.error ??
+                      trNow("app.gate.proposal.repair_failed"),
                   );
                 return nativeProposalText || proposalText;
               },
