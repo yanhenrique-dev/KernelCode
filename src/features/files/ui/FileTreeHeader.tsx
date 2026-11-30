@@ -8,7 +8,7 @@ import {
 } from "../../../shared/ui/icons";
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { useLocale } from "../../../shared/lib/locale";
-import { MOD } from "../../../platform/tauri/platform";
+import { MOD } from "../data/fileTreeBridge";
 import { PaneHeader } from "../../../shared/ui/PaneHeader";
 
 type Props = {

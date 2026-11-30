@@ -1,6 +1,9 @@
 import { useEffect, useState, type RefObject } from "react";
-import type { FsEntry } from "../../../platform/tauri/fs";
-import { notifyGitChanged } from "../../../platform/tauri/fs";
+import {
+  type FsEntry,
+  getCurrentWebview,
+  notifyGitChanged,
+} from "../data/fileTreeBridge";
 import { REMOTE_PATH_PREFIX } from "../../../shared/lib/remotePaths";
 import { nudgeWatchedFiles } from "../model/fileWatch";
 import {
@@ -16,7 +19,6 @@ import {
   startFsWatcher,
   stopFsWatcher,
 } from "../data/fsWatcher";
-import { getCurrentWebview } from "../../../platform/tauri/webview";
 
 const REMOTE_POLL_MS = 5_000;
 

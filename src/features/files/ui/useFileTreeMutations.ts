@@ -7,7 +7,7 @@ import {
   deletePath,
   movePath,
   renamePath,
-} from "../../../platform/tauri/fs";
+} from "../data/fileTreeBridge";
 import { confirmAction } from "../../../shared/lib/dialogs";
 import { useLocale } from "../../../shared/lib/locale";
 import { parentPath, rebasePath } from "../../../shared/lib/paths";

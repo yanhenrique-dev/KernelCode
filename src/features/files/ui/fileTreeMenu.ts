@@ -1,6 +1,5 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { MOD, SHIFT } from "../../../platform/tauri/platform";
-import { revealPath } from "../../../platform/tauri/fs";
+import { MOD, SHIFT, revealPath } from "../data/fileTreeBridge";
 import { displayPath, parentPath } from "../../../shared/lib/paths";
 import { t, type Translate } from "../../../shared/lib/locale";
 import { MARK_DELIVERABLE_EVENT } from "../../sessions/model/deliverables";
