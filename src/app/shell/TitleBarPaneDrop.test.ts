@@ -123,6 +123,62 @@ describe("title tab pane drops", () => {
     pane.remove();
   });
 
+  it("only arms a pane after a 32px pull below the tab strip", () => {
+    const onPlaceOnPane = vi.fn();
+    act(() =>
+      root.render(
+        createElement(TitleBar, {
+          tabs: [tab("first"), tab("second")],
+          activeId: "first",
+          cwd: "/project",
+          onToggleSidebar: vi.fn(),
+          onSelect: vi.fn(),
+          onClose: vi.fn(),
+          onCloseMany: vi.fn(),
+          onReorder: vi.fn(),
+          onPlaceOnPane,
+        }),
+      ),
+    );
+
+    const strip = container.querySelector<HTMLElement>(
+      "[data-title-tab-strip]",
+    )!;
+    strip.getBoundingClientRect = () => new DOMRect(0, 0, 400, 40);
+    const second = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="project · second"]',
+    )!;
+    const item = second.parentElement!;
+    item.getBoundingClientRect = () => new DOMRect(100, 0, 100, 32);
+    const captured = new Set<number>();
+    item.setPointerCapture = (id) => captured.add(id);
+    item.hasPointerCapture = (id) => captured.has(id);
+    item.releasePointerCapture = (id) => captured.delete(id);
+
+    const pane = document.createElement("div");
+    pane.dataset.paneId = "session-one";
+    pane.getBoundingClientRect = () => new DOMRect(0, 40, 400, 400);
+    document.body.append(pane);
+    vi.spyOn(document, "elementFromPoint").mockReturnValue(pane);
+
+    pointer(second, "pointerdown", 150, 16);
+    pointer(window, "pointermove", 390, 71);
+    expect(getExternalPaneDrop()).toBeNull();
+
+    pointer(window, "pointermove", 390, 72);
+    expect(getExternalPaneDrop()).toMatchObject({
+      fromId: "second",
+      overId: "session-one",
+    });
+    pointer(window, "pointerup", 390, 72);
+    expect(onPlaceOnPane).toHaveBeenCalledExactlyOnceWith(
+      "second",
+      "session-one",
+      "right",
+    );
+    pane.remove();
+  });
+
   it("resolves pane insertion on either side of a title tab", () => {
     act(() =>
       root.render(
