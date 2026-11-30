@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img width="1600" alt="KernelCode on a Linux desktop: the project sidebar, the empty session state, and the composer" src="assets/screenshot-overview.jpg" />
+  <img width="1600" alt="KernelCode in the dark theme: the project sidebar, the empty session state, and the composer" src="assets/appearance-dark.png" />
 </p>
 
 KernelCode turns agent sessions into tabs. The composer is the input, the transcript is the workspace, and each tab is an independent session. KernelCode runs the OpenCode CLI you already installed and logged in to. It does not sell tokens.
@@ -44,6 +44,16 @@ The interface ships in English and Brazilian Portuguese and follows the operatin
 - **`/operator` access.** Start a message with `/operator` to let an agent open sessions, manage worktrees, and read notes.
 - **Monos.** Experimental agents that keep memory and run scheduled tasks across projects.
 - **Linux glass.** Optional window glass with KWin background blur on Wayland.
+
+## Appearance
+
+KernelCode follows the system theme by default. Settings → Appearance has light and dark palettes, accent and tint controls, workspace themes, window glass on Wayland, and a chat background that can use your own image.
+
+| Light | Chat background | Custom background |
+| :-: | :-: | :-: |
+| <img src="assets/appearance-light.png" alt="Light theme with the project sidebar, the new session composer, and the usage footer" /> | <img src="assets/appearance-background.jpg" alt="Chat background with a blurred field behind the new session composer" /> | <img src="assets/appearance-custom.png" alt="Custom purple chat background behind the new session composer" /> |
+
+The full set of options — translucency, workspace palettes, background effects, profiles, and schedules — is in [docs/appearance.md](docs/appearance.md).
 
 ## Requirements
 
