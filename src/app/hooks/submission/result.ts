@@ -33,7 +33,10 @@ import {
   turnNeedsNoResponseNotice,
   withPlanStatus,
 } from "../../model/submissionFacts";
-import { detachSessionWorktree, worktreeDeletedExternally } from "../../../features/source-control/model/worktrees";
+import {
+  detachSessionWorktree,
+  worktreeDeletedExternally,
+} from "./worktreeBridge";
 import { announceSessionFinished } from "../../../features/notifications/data/notifications";
 import { isHabitRun } from "../../../features/monos/model/monoHabits";
 import { nudgeWatchedFiles } from "../../../features/files/model/fileWatch";

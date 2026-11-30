@@ -56,7 +56,7 @@ import {
   namedWorktreeBranch,
   renameWorktreeBranch,
   temporaryWorktreeBranchName,
-} from "../../../features/source-control/model/worktrees";
+} from "./worktreeBridge";
 import { orchestrator, shellPath } from "../../../features/orchestration/model/orchestration";
 import { discoverOrchestrationSettings } from "../../../features/orchestration/model/orchestrationCatalog";
 import {
