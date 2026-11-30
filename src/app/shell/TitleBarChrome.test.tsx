@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MOD, SHIFT } from "../../platform/tauri/platform";
-import { t as translate } from "../../shared/lib/locale";
+import { t as translate, type LocaleKey } from "../../shared/lib/locale";
 import { TitleBar } from "./TitleBar";
 import type { Tab } from "../../features/workspace/model/titleTab";
 
@@ -11,7 +11,7 @@ vi.mock("../../platform/tauri/WindowControls", () => ({
   WindowControls: () => <span data-window-controls />,
 }));
 
-const t = (key: string, vars?: Record<string, string | number>) =>
+const t = (key: LocaleKey, vars?: Record<string, string | number>) =>
   translate("en", key, vars);
 
 let container: HTMLDivElement;
