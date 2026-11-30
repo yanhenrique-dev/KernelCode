@@ -5,7 +5,7 @@ import {
   remoteSessionFor,
   rememberRemotePendingWorktree,
   rememberRemoteSession,
-} from "../model/connections";
+} from "../data/remoteConnectionBridge";
 import type { HostSession, RemoteMachine } from "../model/protocol";
 import type { RemoteProject } from "../model/remoteProjects";
 import {

@@ -3,7 +3,7 @@ import { useLocale } from "../../../shared/lib/locale";
 import type { Dispatch, SetStateAction } from "react";
 import {
   reportRemoteMachineStatus,
-} from "../model/connections";
+} from "../data/remoteConnectionBridge";
 import {
   isRemoteProvider,
   requireHostDescriptor,

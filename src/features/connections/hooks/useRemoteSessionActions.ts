@@ -37,7 +37,7 @@ import {
   type RemoteUnseenSend,
 } from "../model/remoteSessionProjection";
 import { registerRemoteSessionActions } from "../model/remoteSessionActions";
-import { rememberRemotePendingWorktree } from "../model/connections";
+import { rememberRemotePendingWorktree } from "../data/remoteConnectionBridge";
 import type { ModelSource } from "../../sessions/ui/modelSource";
 import type { RemoteDiscardResult } from "./useRemoteSessionBinding";
 

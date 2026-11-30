@@ -14,7 +14,7 @@ import {
   pendingRemoteCommand,
   pendingRemoteFollowup,
   savePendingRemoteCommand,
-} from "../model/connections";
+} from "../data/remoteConnectionBridge";
 import type {
   CommandReceipt,
   HostCommand,

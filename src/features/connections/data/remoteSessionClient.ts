@@ -1,4 +1,4 @@
-import { loadRemoteSession, remoteRequest } from "../model/connections";
+import { loadRemoteSession, remoteRequest } from "./remoteConnectionBridge";
 import {
   REMOTE_PROVIDERS,
   type CommandReceipt,

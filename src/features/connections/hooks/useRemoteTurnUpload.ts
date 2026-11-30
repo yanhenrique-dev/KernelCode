@@ -6,7 +6,7 @@ import type {
 import { temporaryWorktreeBranchName } from "../../source-control/model/worktrees";
 import { uploadRemoteAttachments } from "../data/remoteAttachments";
 import { createRemoteWorktree } from "../data/remoteSessionClient";
-import { rememberRemotePendingWorktree } from "../model/connections";
+import { rememberRemotePendingWorktree } from "../data/remoteConnectionBridge";
 import type { RemoteProject } from "../model/remoteProjects";
 import type {
   RemoteOptimisticTurn,

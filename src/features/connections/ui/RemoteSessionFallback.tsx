@@ -1,5 +1,5 @@
 import { useLocale } from "../../../shared/lib/locale";
-import { OPEN_CONNECTIONS_EVENT } from "../model/connections";
+import { OPEN_CONNECTIONS_EVENT } from "../data/remoteConnectionBridge";
 
 export function RemoteSessionFallback({
   project,

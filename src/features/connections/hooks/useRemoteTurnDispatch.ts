@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { Block, Session } from "../../sessions/model/session";
-import { pendingRemoteCommand } from "../model/connections";
+import { pendingRemoteCommand } from "../data/remoteConnectionBridge";
 import type { HostSession, RemoteMachine } from "../model/protocol";
 import type { RemoteProject } from "../model/remoteProjects";
 import {

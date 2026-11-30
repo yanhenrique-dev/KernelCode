@@ -6,7 +6,7 @@ import type {
   Session,
   WorkspaceMode,
 } from "../../sessions/model/session";
-import { remotePendingWorktree } from "../model/connections";
+import { remotePendingWorktree } from "../data/remoteConnectionBridge";
 import type { HostCommand, HostSession } from "../model/protocol";
 import type { RemoteProject } from "../model/remoteProjects";
 import {
