@@ -131,6 +131,7 @@ type Server = {
   snapshots: Map<string, HostSession>;
   dispatch: (command: HostCommand) => Promise<CommandReceipt | undefined>;
   deleted: string[];
+  failWorktree: boolean;
   worktree: { path: string; branch: string | null; head: string; isMain: boolean; missing: boolean };
 };
 
@@ -193,6 +194,7 @@ beforeEach(() => {
       revision: 2,
     }),
     deleted: [],
+    failWorktree: false,
     worktree: {
       path: "/home/me/repo-worktrees/dev",
       branch: "kernelcode/dev",
@@ -245,7 +247,16 @@ beforeEach(() => {
       server.deleted.push(params.sessionId as string);
       return;
     }
-    if (method === "git.worktreeCreate") return server.worktree;
+    if (method === "attachments.upload")
+      return {
+        offset:
+          (params.offset as number) +
+          Buffer.from(params.data as string, "base64").length,
+      };
+    if (method === "git.worktreeCreate") {
+      if (server.failWorktree) throw new Error("Worktree creation failed");
+      return server.worktree;
+    }
     throw new Error(`Unexpected remote method ${method}`);
   });
   container = document.createElement("div");
@@ -788,4 +799,180 @@ it("projects the host conversation and routes pane actions to it", async () => {
   current.onOpenPlan!(shell.id, "plan-1");
   expect(onOpenPlan).toHaveBeenCalledWith(shell.id, "plan-1");
   expect(() => current.onCwdChange!(shell.id, "/tmp")).not.toThrow();
+});
+
+it("uploads an attachment before sending its host reference", async () => {
+  server.snapshots.set("host-session", hostSnapshot("host-session"));
+  rememberRemoteSession(shell.id, "host-session");
+  await renderRemote();
+  const file = {
+    id: "file-1",
+    name: "note.txt",
+    mimeType: "text/plain",
+    kind: "file" as const,
+    size: 2,
+    data: "aGk=",
+  };
+  await act(async () => {
+    current.onSubmit!(shell.id, "with file", [file]);
+  });
+  await flush();
+  expect(methodCalls("attachments.upload")[0]?.params).toMatchObject({
+    id: "file-1",
+    offset: 0,
+    size: 2,
+    data: "aGk=",
+  });
+  expect(dispatched().at(-1)).toMatchObject({
+    type: "send",
+    sessionId: "host-session",
+    text: "with file",
+    attachments: [
+      {
+        id: "file-1",
+        name: "note.txt",
+        mimeType: "text/plain",
+        kind: "file",
+        size: 2,
+      },
+    ],
+  });
+});
+
+it("creates a conversation then saves the first turn as a draft", async () => {
+  await renderRemote();
+  await act(async () => {
+    current.onSaveDraft!(shell.id, "draft first", []);
+  });
+  await flush();
+  const commands = dispatched();
+  expect(commands[0]).toMatchObject({ type: "create", projectId: "project" });
+  expect(commands[1]).toMatchObject({
+    type: "draft",
+    sessionId: "created-session",
+    text: "draft first",
+  });
+  expect(remoteSessionFor(shell.id)).toBe("created-session");
+});
+
+it("retries a queued create and then dispatches its stored follow-up", async () => {
+  savePendingRemoteCommand(
+    remotePath("env", projectCwd),
+    "env",
+    {
+      type: "create",
+      commandId: "pending-create",
+      projectId: "project",
+      harness: "opencode",
+      model: "opencode:glm-5",
+      runtimeMode: "supervised",
+    },
+    shell.id,
+    {
+      type: "send",
+      commandId: "pending-send",
+      sessionId: "",
+      text: "queued first",
+      attachments: [],
+    },
+  );
+  await renderRemote();
+  await act(async () => retryButton()!.click());
+  await flush();
+  expect(dispatched()).toMatchObject([
+    { type: "create", commandId: "pending-create" },
+    {
+      type: "send",
+      commandId: "pending-send",
+      sessionId: "created-session",
+      text: "queued first",
+    },
+  ]);
+});
+
+it("retries a rejected first turn by creating the conversation again", async () => {
+  let fail = true;
+  server.dispatch = async (command) => {
+    if (fail && command.type === "create") {
+      fail = false;
+      throw new Error("Host rejected request: first turn rejected");
+    }
+    return {
+      commandId: command.commandId,
+      sessionId:
+        command.type === "create" ? "created-session" : command.sessionId,
+      revision: 2,
+    };
+  };
+  await renderRemote();
+  await act(async () => {
+    current.onSubmit!(shell.id, "first try", []);
+  });
+  await flush();
+  expect(container.textContent).toContain(
+    "Couldn’t send the message on Home Mac.",
+  );
+  const retry = [...container.querySelectorAll("button")].find(
+    (button) => button.textContent === "Try again",
+  )!;
+  await act(async () => retry.click());
+  await flush();
+  const commands = dispatched();
+  expect(commands.filter((command) => command.type === "send")).toHaveLength(1);
+  expect(commands.at(-2)).toMatchObject({
+    type: "create",
+    projectId: "project",
+  });
+  expect(commands.at(-1)).toMatchObject({
+    type: "send",
+    sessionId: "created-session",
+    text: "first try",
+  });
+  expect(remoteSessionFor(shell.id)).toBe("created-session");
+});
+
+it("keeps the first turn retryable when worktree creation fails", async () => {
+  server.failWorktree = true;
+  await renderRemote();
+  await act(async () => {
+    current.onWorkspaceModeChange!(shell.id, "worktree", "main");
+  });
+  await act(async () => {
+    current.onSubmit!(shell.id, "worktree retry", []);
+  });
+  await flush();
+  expect(container.textContent).toContain("Worktree creation failed");
+  expect(dispatched()).toHaveLength(0);
+  server.failWorktree = false;
+  const retry = [...container.querySelectorAll("button")].find(
+    (button) => button.textContent === "Try again",
+  )!;
+  await act(async () => retry.click());
+  await flush();
+  expect(dispatched().at(-1)).toMatchObject({
+    type: "send",
+    text: "worktree retry",
+  });
+});
+
+it("submits an approved plan with build intent and its plan block", async () => {
+  server.snapshots.set(
+    "host-session",
+    hostSnapshot("host-session", {
+      blocks: [{ id: "plan-1", role: "plan", text: "1. Do it" }],
+    }),
+  );
+  rememberRemoteSession(shell.id, "host-session");
+  await renderRemote();
+  await act(async () => {
+    current.onBuildPlan!(shell.id, "plan-1");
+  });
+  await flush();
+  expect(dispatched().at(-1)).toMatchObject({
+    type: "send",
+    sessionId: "host-session",
+    text: "Build the approved plan:\n\n1. Do it",
+    intent: "build",
+    planBlockId: "plan-1",
+  });
 });
