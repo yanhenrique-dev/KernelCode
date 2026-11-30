@@ -204,3 +204,18 @@ Gate após a onda: `check:all` verde, Rust 789 testes, browser `app.spec` 6/6.
 Gate: `check:all` verde; 40 testes no SessionCard, 131 no TranscriptTurn, 246 no Activity, 16 no Composer, 11 no Linear.
 
 Próxima fila: `SessionBody`/`SessionPane` → `RemoteSession` → `useSessionSubmission` (10 módulos); segunda passada do `Composer` (meta < 900). Rust: `jira` → `gitlab` → `azure_devops` → `fs/github`. App: overlays → layout/paines → views → shell.
+
+### Onda 4
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `SessionBody.tsx` | 855 | **76** | `4b76464` |
+| `SessionPane.tsx` | 869 | **236** | `4b76464` |
+| `Composer.tsx` (2ª passada) | 1.201 | **853** | `1861ee1` |
+| `useSessionSubmission.ts` (1ª metade) | 1.754 | **878** | `13a5514` |
+| `RemoteSession.tsx` | 1.323 | **190** | `3bfa264` |
+| `jira.rs` | 1.221 | **30** + 7 módulos | `704c817` |
+
+Gate: `check:all` verde; 50 testes em Body/Pane, 26 no Composer, 58 no submission, 100 no RemoteSession, 15 no Jira; `ui-to-bridge` caiu para 111/114.
+
+Próxima fila: segunda metade do `useSessionSubmission` (`events`/`runner`/`result`, meta < 300) → `RemoteSession` ainda tem `useRemoteTurnDispatch` (623) para uma segunda passada → `transcriptTurnView` (481) e `SessionTranscriptSurface` (326). Rust: `gitlab` → `azure_devops` → `fs/github`. App: overlays → layout/paines → views → shell.
