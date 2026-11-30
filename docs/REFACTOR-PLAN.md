@@ -249,3 +249,15 @@ Próxima fila: segunda passada de `submission/runner.ts` (858) e `useRemoteTurnC
 Gate: `check:all` verde (622 arquivos / 4.995 testes; Rust 789; browser 6/6; boundaries 24/24). `worktrees.ts` segue em 17 importadores diretos no PaneTree e `connections.ts` sem crescimento.
 
 Próxima fila — Onda 7: `Sidebar` (1.954) → primeira passada do `App` (overlays; 7.990) → `fs/github.rs` (1.369). Depois: `Composer` (853), `orchestrationEngine` (1.932), `transcriptActivity` (1.403), `harness/mod.rs` (1.457) e `notes.rs` (1.379).
+
+### Onda 7
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `Sidebar.tsx` | 1.954 | **237** + 13 módulos | `a917e02` |
+| `App.tsx` (overlays) | 7.990 | **6.446** + 21 módulos em `overlays/` | `38d9bdb` |
+| `fs/github.rs` | 1.369 | **36** + 7 módulos | `1d1ff05` |
+
+Gate: `check:all` verde (625 arquivos / 5.005 testes; Rust 789; browser 6/6; boundaries 24/24). O plano de auditoria passou a atribuir `src/app/overlays/**` à onda S3.
+
+Próxima fila — Onda 8: segunda passada do `App` (layout/painéis/views/shell; 6.446 → meta < 800), `Composer` (853), `orchestrationEngine` (1.932), `transcriptActivity` (1.403), `harness/mod.rs` (1.457) e `notes.rs` (1.379). Segunda passada curta: `useNavigationMenuActions` (358) e `LinkedWorkItemPanels` (324).
