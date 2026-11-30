@@ -10,23 +10,38 @@ import {
   saveExpanded,
   saveSelected,
 } from "../model/fileTree";
-import type { FsEntry } from "../../../platform/tauri/fs";
+import {
+  setRemoteCommandRunner,
+  type FsEntry,
+} from "../../../platform/tauri/fs";
 import {
   EXPLORER_FILE_POINTER_DRAG_EVENT,
   type ExplorerFilePointerDragDetail,
 } from "../../../shared/lib/drag";
 import { FileTree } from "./FileTree";
 
-const { iconRender, directories, clipboardFiles, copied, dragDrop } =
-  vi.hoisted(() => ({
-    iconRender: vi.fn(),
-    directories: new Map<string, FsEntry[]>(),
-    clipboardFiles: [] as string[],
-    copied: [] as { from: string; destParent: string }[],
-    dragDrop: {
-      handler: null as null | ((event: { payload: unknown }) => void),
-    },
-  }));
+const {
+  iconRender,
+  directories,
+  clipboardFiles,
+  copied,
+  dragDrop,
+  watcher,
+} = vi.hoisted(() => ({
+  iconRender: vi.fn(),
+  directories: new Map<string, FsEntry[]>(),
+  clipboardFiles: [] as string[],
+  copied: [] as { from: string; destParent: string }[],
+  dragDrop: {
+    handler: null as null | ((event: { payload: unknown }) => void),
+  },
+  watcher: {
+    start: vi.fn(async () => [true]),
+    stop: vi.fn(async () => undefined),
+    addDir: vi.fn(async () => true),
+    onChanged: vi.fn(async () => () => undefined),
+  },
+}));
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (command: string, args: Record<string, string>) => {
@@ -36,8 +51,41 @@ vi.mock("@tauri-apps/api/core", () => ({
       copied.push({ from: args.from, destParent: args.destParent });
       return `${args.destParent}/${args.from.split("/").pop()}`;
     }
+    if (command === "create_path") {
+      const entry: FsEntry = {
+        name: args.name,
+        path: `${args.parent}/${args.name}`,
+        isDir: String(args.isDir) === "true",
+        ignored: false,
+      };
+      directories.set(args.parent, [
+        ...(directories.get(args.parent) ?? []),
+        entry,
+      ]);
+      return entry.path;
+    }
+    if (command === "rename_path") {
+      const parent = args.path.slice(0, args.path.lastIndexOf("/"));
+      const next = `${parent}/${args.name}`;
+      directories.set(
+        parent,
+        (directories.get(parent) ?? []).map((entry) =>
+          entry.path === args.path
+            ? { ...entry, name: args.name, path: next }
+            : entry,
+        ),
+      );
+      return next;
+    }
     throw new Error(`Unexpected command: ${command}`);
   }),
+}));
+
+vi.mock("../data/fsWatcher", () => ({
+  startFsWatcher: watcher.start,
+  stopFsWatcher: watcher.stop,
+  addFsWatchDir: watcher.addDir,
+  onFsChanged: watcher.onChanged,
 }));
 
 vi.mock("@tauri-apps/api/webview", () => ({
@@ -61,6 +109,7 @@ vi.mock("./FileTypeIcon", () => ({
 
 let container: HTMLDivElement;
 let root: Root;
+let mounted = false;
 let cwd: string;
 let props: ComponentProps<typeof FileTree>;
 let project = 0;
@@ -87,6 +136,28 @@ function press(el: HTMLElement, init: KeyboardEventInit) {
   });
 }
 
+function typeInto(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )?.set;
+  if (!setter) throw new Error("Input value setter missing");
+  setter.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+async function pressEnter(input: HTMLInputElement) {
+  await act(async () => {
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+  });
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
 function nativeDrop(paths: string[]) {
   return act(async () => {
     dragDrop.handler!({
@@ -103,6 +174,7 @@ function render(tick = 0, hidden = false) {
       createElement(FileTree, props),
     ),
   );
+  mounted = true;
 }
 
 function row(name: string): HTMLButtonElement {
@@ -121,7 +193,8 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  act(() => root.unmount());
+  if (mounted) act(() => root.unmount());
+  mounted = false;
   container.remove();
   localStorage.removeItem("kernelcode.showExcludedFiles");
   vi.clearAllMocks();
@@ -204,6 +277,90 @@ describe("FileTree render isolation", () => {
     });
     expect(row("added.ts")).not.toBeNull();
     expect(row("first.ts")).toBeNull();
+  });
+});
+
+describe("FileTree file mutations", () => {
+  it("creates a file from the header and opens it", async () => {
+    await act(async () => render());
+    const newFile = [...container.querySelectorAll<HTMLButtonElement>(
+      "button",
+    )].find((button) => button.title === "New File");
+    if (!newFile) throw new Error("New File button not rendered");
+
+    await act(async () => newFile.click());
+    const input = container.querySelector<HTMLInputElement>("input");
+    if (!input) throw new Error("Name input not rendered");
+    await act(async () => typeInto(input, "new.ts"));
+    await pressEnter(input);
+
+    expect(row("new.ts")).not.toBeNull();
+    expect(props.onOpenFile).toHaveBeenCalledWith(
+      `${cwd}/new.ts`,
+      undefined,
+      { exact: true },
+    );
+  });
+
+  it("renames the selected file with F2", async () => {
+    props = { ...props, onFileMoved: vi.fn() };
+    await act(async () => render());
+    await act(async () => row("first.ts").click());
+    await press(row("first.ts"), { key: "F2" });
+
+    const input = container.querySelector<HTMLInputElement>("input");
+    if (!input) throw new Error("Rename input not rendered");
+    await act(async () => typeInto(input, "renamed.ts"));
+    await pressEnter(input);
+
+    expect(row("renamed.ts")).not.toBeNull();
+    expect(row("first.ts")).toBeNull();
+    expect(props.onFileMoved).toHaveBeenCalledWith(
+      `${cwd}/first.ts`,
+      `${cwd}/renamed.ts`,
+    );
+  });
+});
+
+describe("FileTree filesystem watcher", () => {
+  it("watches the root and expanded folders, and stops on unmount", async () => {
+    saveExpanded(cwd, new Set([cwd, `${cwd}/docs`]));
+    directories.set(cwd, [folder("docs")]);
+    await refreshDir(cwd);
+    await listCachedDir(`${cwd}/docs`);
+    await act(async () => render());
+
+    expect(watcher.start).toHaveBeenCalledWith([cwd]);
+    expect(watcher.addDir).toHaveBeenCalledWith(cwd, cwd);
+    expect(watcher.addDir).toHaveBeenCalledWith(cwd, `${cwd}/docs`);
+
+    act(() => root.unmount());
+    mounted = false;
+    expect(watcher.stop).toHaveBeenCalledWith(cwd);
+  });
+
+  it("polls a remote project instead of starting the native watcher", async () => {
+    cwd = `remote://machine/project-${++project}`;
+    props = { cwd, onOpenFile: vi.fn() };
+    setRemoteCommandRunner(async (command, args) => {
+      if (command === "list_dir") {
+        return directories.get(args.path as string) ?? [];
+      }
+      throw new Error(`Unexpected remote command: ${command}`);
+    });
+    directories.set(cwd, [file("first.ts")]);
+    await listCachedDir(cwd);
+    vi.useFakeTimers();
+    await act(async () => render());
+
+    expect(watcher.start).not.toHaveBeenCalled();
+    expect(watcher.addDir).not.toHaveBeenCalled();
+
+    directories.set(cwd, [file("polled.ts")]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_200);
+    });
+    expect(row("polled.ts")).not.toBeNull();
   });
 });
 
@@ -318,6 +475,53 @@ describe("FileTree accepts files from outside the tree", () => {
     document.elementFromPoint = () => document.body;
     await nativeDrop(["/Users/me/Desktop/a.txt"]);
     expect(copied).toEqual([]);
+  });
+});
+
+describe("FileTree context menu", () => {
+  beforeEach(async () => {
+    directories.set(cwd, [folder("docs"), file("first.ts")]);
+    directories.set(`${cwd}/docs`, []);
+    await refreshDir(cwd);
+    await listCachedDir(`${cwd}/docs`);
+  });
+
+  it("returns focus to the row after closing the menu", async () => {
+    await act(async () => render());
+    const target = row("first.ts");
+    await act(async () => {
+      target.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+      );
+    });
+    expect(document.querySelector("[role='menu']")).not.toBeNull();
+
+    await press(document.body, { key: "Escape" });
+    await act(async () => {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve()),
+      );
+    });
+    expect(document.activeElement).toBe(target);
+  });
+
+  it("starts a new file inside the folder the menu was opened on", async () => {
+    await act(async () => render());
+    await act(async () => {
+      row("docs").dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+      );
+    });
+    const newFile = [...document.querySelectorAll<HTMLElement>(
+      "[role='menuitem']",
+    )].find((item) => item.textContent?.includes("New File"));
+    if (!newFile) throw new Error("New File item not rendered");
+
+    await act(async () => newFile.click());
+    const input = container.querySelector<HTMLInputElement>("input");
+    expect(input).not.toBeNull();
+    expect(input?.getAttribute("aria-label")).toContain("Type file name");
+    expect(row("docs").getAttribute("aria-expanded")).toBe("true");
   });
 });
 
@@ -472,6 +676,56 @@ describe("FileTree starts Explorer file drags", () => {
       );
     });
     expect(events).toEqual([]);
+
+    window.removeEventListener(EXPLORER_FILE_POINTER_DRAG_EVENT, onDrag);
+  });
+
+  it("cancels the gesture on Escape without emitting a drop", async () => {
+    await act(async () => render());
+    const fileRow = row("first.ts");
+    const events: ExplorerFilePointerDragDetail[] = [];
+    const onDrag = (event: Event) => {
+      events.push((event as CustomEvent<ExplorerFilePointerDragDetail>).detail);
+    };
+    window.addEventListener(EXPLORER_FILE_POINTER_DRAG_EVENT, onDrag);
+
+    act(() => {
+      fileRow.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          button: 0,
+          pointerId: 1,
+          clientX: 10,
+          clientY: 10,
+          bubbles: true,
+        }),
+      );
+      window.dispatchEvent(
+        new PointerEvent("pointermove", {
+          pointerId: 1,
+          clientX: 30,
+          clientY: 30,
+        }),
+      );
+    });
+    expect(document.querySelector(".explorer-file-drag-preview")).not.toBeNull();
+
+    await press(fileRow, { key: "Escape" });
+    expect(document.querySelector(".explorer-file-drag-preview")).toBeNull();
+    expect(events).toEqual([
+      { type: "move", path: `${cwd}/first.ts`, x: 30, y: 30 },
+      { type: "end", path: `${cwd}/first.ts` },
+    ]);
+
+    act(() => {
+      window.dispatchEvent(
+        new PointerEvent("pointerup", {
+          pointerId: 1,
+          clientX: 40,
+          clientY: 40,
+        }),
+      );
+    });
+    expect(events).toHaveLength(2);
 
     window.removeEventListener(EXPLORER_FILE_POINTER_DRAG_EVENT, onDrag);
   });
