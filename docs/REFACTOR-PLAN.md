@@ -174,3 +174,21 @@ fixtures compartilhado.
 | Cobertura baixa esconde regressão | Não mover arquivo com cobertura < 60% sem testes novos. |
 | Refatoração e feature no mesmo commit | Commits separados; qualquer feature espera a onda. |
 | Rust com `unsafe`/FFI | Preservar blocos `SAFETY`; revisão dedicada por módulo. |
+
+## Status de execução
+
+Atualizado em 2026-11-30.
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `control_cli.rs` | 864 | **16** (fachada) + 8 módulos | `332b49c` |
+| `transcriptActivity.test.ts` / `orchestration.test.ts` | 2.019 / 1.457 | 5 + 5 arquivos, 166 testes preservados | `91a1d1d` |
+| `App.tsx` (CLI) | 8.498 | **7.988** | `9f96abc` |
+| `FileTree.tsx` | 1.200 | **229** | `8a2a863` |
+| `useSessionSubmission` (cobertura) | 36% st / 21% fn | **74% st / 91% fn** | `990b2a8` |
+| `ModelPicker.tsx` | 1.340 | **238** | `e9308c0` + `601944d` |
+| FileTree bridge / worktree host | — | budgets 24/24 e 112/114 | `3177b76` + `a808127` |
+
+Gate após a onda: `check:all` verde, Rust 789 testes, browser `app.spec` 6/6.
+
+Próxima fila: `SessionCard` → `TranscriptActivity`/`TranscriptTurn` → `Composer` → `SessionBody`/`SessionPane` → `RemoteSession` → `useSessionSubmission` (10 módulos). No Rust: `linear` → `jira` → `gitlab` → `azure_devops` → `fs/github`.
