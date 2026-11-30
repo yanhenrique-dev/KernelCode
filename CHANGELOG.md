@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-11-30
+
+### Added
+
+- The AppImage updater checks GitHub Releases (`latest.json`), verifies the
+  signature, downloads the new image and relaunches. The release workflow
+  publishes the signed AppImage, its `.sig` and the manifest.
+- `.deb` and `.rpm` installs keep updating through apt/dnf.
+
+### Fixed
+
+- The AppImage is re-signed after the repack, so the updater accepts the
+  published bytes.
+
 ## [0.21.0] - 2026-11-30
 
 ### Added

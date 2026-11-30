@@ -1,7 +1,7 @@
 {
   "name": "kernelcode-desktop",
   "private": true,
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "A Linux desktop GUI for OpenCode sessions.",
   "license": "MIT",
   "author": "Nick",

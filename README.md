@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <code>v0.21.0</code> · Linux x86_64 · English + PT-BR interface · English docs
+  <code>v0.21.1</code> · Linux x86_64 · English + PT-BR interface · English docs
 </p>
 
 <p align="center">
@@ -26,7 +26,7 @@ The interface ships in English and Brazilian Portuguese and follows the operatin
 
 | Item | Current state |
 | --- | --- |
-| Version | 0.21.0 |
+| Version | 0.21.1 |
 | Platform | Linux x86_64 |
 | Runtime | OpenCode CLI |
 | OpenCode | v2 required for OpenCode sessions (2.1.0 minimum, 2.4.2 tested) |

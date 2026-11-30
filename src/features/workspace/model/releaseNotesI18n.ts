@@ -6,6 +6,18 @@ import type { Locale } from "../../../shared/lib/locale";
  * the body shown in "What's new". Older entries fall back to the changelog.
  */
 const PT_BR: Record<string, string> = {
+  "0.21.1": `### Adicionado
+
+- O updater do AppImage agora consulta o GitHub Releases (\`latest.json\`),
+  verifica a assinatura, baixa a nova imagem e reinicia o app. O workflow de
+  release publica o AppImage assinado, o \`.sig\` e o manifesto.
+- Instalações \`.deb\` e \`.rpm\` continuam atualizando pelo apt/dnf.
+
+### Corrigido
+
+- O AppImage é re-assinado depois do repack, para o updater aceitar os bytes
+  publicados.
+`,
   "0.21.0": `### Adicionado
 
 - O seletor de modelos do OpenCode mantém os metadados do provedor e mostra
