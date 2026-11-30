@@ -234,3 +234,18 @@ Próxima fila: segunda metade do `useSessionSubmission` (`events`/`runner`/`resu
 Bridges: `connections.ts` caiu de 27 para 19 importadores; `worktrees.ts` voltou a 24/24. Gate: `check:all` verde, Rust 789, browser 6/6.
 
 Próxima fila: segunda passada de `submission/runner.ts` (858) e `useRemoteTurnCommands` (340) → `TitleTabStrip` (432). Chrome: `ProjectRail` (1.308) → `PaneTree` (1.328) → `Sidebar` (1.954). App: overlays → layout/paines → views → shell. Rust: `azure_devops` → `fs/github`.
+
+### Onda 6
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `submission/runner.ts` | 858 | **198** + `turn`/`turnSetup`/`agentPrompt`/`turnSend` | `6f03ac8` |
+| `useRemoteTurnCommands.ts` | 340 | **127** + `remoteTurnMessages`/`remoteTurnRunner`/`remoteTurnHostActions` | `988d201` |
+| `TitleTabStrip.tsx` | 432 | **94** + item/slot/overflow/harnesses | `43374fb` |
+| `ProjectRail.tsx` | 1.308 | **211** + body/chrome/sections/group/item/meta/model | `dc7212b` |
+| `PaneTree.tsx` | 1.328 | **107** + 9 módulos de pane/slide/sash | `83c9f3f` |
+| `azure_devops.rs` | 1.698 | **34** + 9 módulos | `228096e` |
+
+Gate: `check:all` verde (622 arquivos / 4.995 testes; Rust 789; browser 6/6; boundaries 24/24). `worktrees.ts` segue em 17 importadores diretos no PaneTree e `connections.ts` sem crescimento.
+
+Próxima fila — Onda 7: `Sidebar` (1.954) → primeira passada do `App` (overlays; 7.990) → `fs/github.rs` (1.369). Depois: `Composer` (853), `orchestrationEngine` (1.932), `transcriptActivity` (1.403), `harness/mod.rs` (1.457) e `notes.rs` (1.379).
