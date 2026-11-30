@@ -203,4 +203,14 @@ fi
 
 chmod +x "$work/out.AppImage"
 mv "$work/out.AppImage" "$appimage"
+
+# Tauri signs the pre-repack image, but the bytes changed. Re-sign the file we
+# just wrote when a release key is present; local builds without a key keep
+# working and simply have no updater signature.
+if [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" || -n "${TAURI_SIGNING_PRIVATE_KEY_PATH:-}" ]]; then
+  rm -f "$appimage.sig"
+  pnpm tauri signer sign "$appimage" >/dev/null
+  echo "Signed $appimage"
+fi
+
 echo "Repacked $appimage against host WebKitGTK ($(du -h "$appimage" | cut -f1))"

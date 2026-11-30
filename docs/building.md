@@ -108,12 +108,22 @@ EL 9 and older are unsupported (`webkit2gtk4.1-devel` only exists in EPEL 10). B
 - [src-tauri/tauri.conf.json](../src-tauri/tauri.conf.json) contains the shared application and bundle configuration.
 - [src-tauri/tauri.linux.conf.json](../src-tauri/tauri.linux.conf.json) loads automatically for development and builds.
 
-## Beta releases and updates
+## Updates
 
-Prerelease tags such as `v0.9.1-beta.1` publish to `beta/latest.json`, and beta builds use that feed even when a stable updater endpoint is configured. Beta releases leave the stable feed unchanged.
+The AppImage updater reads `latest.json` from
+`https://github.com/yanhenrique-dev/KernelCode/releases/latest/download/latest.json`.
+The `Release` workflow publishes the manifest and the signed AppImage for every
+tag. `createUpdaterArtifacts` is enabled in both Tauri configs, and
+`scripts/repack-appimage.sh` re-signs the image after the repack because the
+bytes change.
 
-To trial AppImage updates, install a beta AppImage in a writable directory, publish a newer beta, and verify the update downloads, installs, and relaunches successfully before publishing a stable version.
+`.deb` and `.rpm` installs update through apt/dnf; the in-app updater reports
+that instead of self-installing.
 
-Releases are built locally from a clean tag. [scripts/release-channel.cjs](../scripts/release-channel.cjs) selects the stable or beta updater feed; [Releasing](releasing.md) covers the tag and publish steps.
+Prerelease tags are not served by the stable `releases/latest` feed. To trial a
+beta, publish `beta/latest.json` to a separate endpoint (the key selected by
+[scripts/release-channel.cjs](../scripts/release-channel.cjs)) and point the
+beta build at it. Test the download, install and relaunch before publishing a
+stable version.
 
 Read [CONTRIBUTING.md](../CONTRIBUTING.md) for contribution guidelines and checks. The experimental remote host has its own [build and packaging instructions](remote-access.md#release-packaging).

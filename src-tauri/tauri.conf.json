@@ -38,7 +38,7 @@
     }
   },
   "bundle": {
-    "createUpdaterArtifacts": false,
+    "createUpdaterArtifacts": true,
     "active": true,
     "shortDescription": "Desktop GUI for OpenCode sessions",
     "longDescription": "KernelCode turns agent sessions into tabs. The composer is the input, the transcript is the workspace, and each tab is an independent session. It runs the OpenCode CLI you already installed and signed in to, and it does not sell tokens.",
@@ -62,8 +62,8 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
-      "endpoints": []
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZBNEMxRDM1OTU3MkNCMUUKUldRZXkzS1ZOUjFNK2hyZkFLZVhSRzdtNjFsd3dxRytBSG9uSitWSHBVOWJoQ1BrUDltUXd2OEwK",
+      "endpoints": ["https://github.com/yanhenrique-dev/KernelCode/releases/latest/download/latest.json"]
     }
   }
 }

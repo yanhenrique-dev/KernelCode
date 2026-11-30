@@ -26,17 +26,29 @@ git push origin main
 git push origin v<version>
 ```
 
-Create a GitHub release from the tag and attach:
+Pushing the tag runs `.github/workflows/release.yml`, which builds the `.deb`
+and the repacked AppImage, signs the AppImage, writes `latest.json`, and
+publishes the GitHub release with:
 
 - `KernelCode_<version>_amd64.AppImage`
+- `KernelCode_<version>_amd64.AppImage.sig`
 - `KernelCode_<version>_amd64.deb`
-- the `.rpm` when built on Fedora/Enterprise Linux
+- `latest.json`
+
+The workflow needs the `TAURI_SIGNING_PRIVATE_KEY` and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository secrets. Keep the private key
+and password outside the repository; losing them makes future updates
+unverifiable for installed clients.
+
+The updater endpoint in `src-tauri/tauri.conf.json` is
+`https://github.com/yanhenrique-dev/KernelCode/releases/latest/download/latest.json`.
+`scripts/repack-appimage.sh` re-signs the AppImage after repacking, because the
+repack changes the bytes Tauri originally signed. `scripts/updater-manifest.mjs`
+builds the manifest from the `.sig` file.
 
 Use the matching `CHANGELOG.md` section as the release notes. Add the
 Portuguese body to `releaseNotesI18n.ts` for a user-visible release; versions
-without it fall back to the English changelog. The AppImage is repacked against
-the host WebKitGTK stack by `scripts/repack-appimage.sh`; do not upload the
-pre-repack file from `target/` directly.
+without it fall back to the English changelog.
 
 ## Version consistency
 

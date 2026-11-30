@@ -14,7 +14,7 @@ pnpm run build:linux
 
 echo "==> Copiando artefatos para builds/"
 copied=0
-for f in target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage; do
+for f in target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage target/release/bundle/appimage/*.AppImage.sig; do
   [ -f "$f" ] || continue
   cp -f "$f" builds/
   echo "  -> builds/$(basename "$f")"
