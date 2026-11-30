@@ -261,3 +261,18 @@ Próxima fila — Onda 7: `Sidebar` (1.954) → primeira passada do `App` (overl
 Gate: `check:all` verde (625 arquivos / 5.005 testes; Rust 789; browser 6/6; boundaries 24/24). O plano de auditoria passou a atribuir `src/app/overlays/**` à onda S3.
 
 Próxima fila — Onda 8: segunda passada do `App` (layout/painéis/views/shell; 6.446 → meta < 800), `Composer` (853), `orchestrationEngine` (1.932), `transcriptActivity` (1.403), `harness/mod.rs` (1.457) e `notes.rs` (1.379). Segunda passada curta: `useNavigationMenuActions` (358) e `LinkedWorkItemPanels` (324).
+
+### Onda 8
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `App.tsx` (2ª passada) | 6.446 | **11** + 36 módulos em `shell/` | `f9fbb7e` |
+| `Composer.tsx` | 853 | **16** + 5 módulos | `994c0a2` |
+| `orchestrationEngine.ts` | 1.932 | **146** + 8 módulos e 12 testes | `3f9edca` |
+| `transcriptActivity.ts` | 1.403 | **84** + 10 módulos | `bd62196` |
+| `harness/mod.rs` | 1.457 | **57** + 5 módulos | `cb2acd1` |
+| `notes.rs` | 1.379 | **41** + 7 módulos | `45b0d14` |
+
+Gate: `check:all` verde (626 arquivos / 5.017 testes; Rust 789; browser 6/6; boundaries 24/24). Meta histórica do `App.tsx` (< 800) batida com folga; `workspaceModelBridge.ts` manteve `connections`/`checkpoint` em 24/24.
+
+Próxima fila — Onda 9: `opencode.ts` (2.799), `opencodeClient.ts` (1.742), `apply.ts` (1.703), `appearance.ts` (1.492), `layout.ts` (1.488) e `control.rs` (1.349). Segunda passada: `useWorkspaceOrchestration` (507), `useNavigationMenuActions` (358) e `LinkedWorkItemPanels` (324).
