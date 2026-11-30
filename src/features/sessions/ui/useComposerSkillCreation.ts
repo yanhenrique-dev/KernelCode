@@ -18,6 +18,7 @@ type Options = {
   setSlash: (value: SlashToken | null) => void;
   setCreateError: (error: string | null) => void;
   setCreateBusy: (busy: boolean) => void;
+  syncTokensFromTextarea: (el: HTMLTextAreaElement) => void;
   refreshSkills: (options?: { refresh?: boolean }) => Promise<unknown>;
   onOpenFile?: (path: string) => void;
 };
@@ -34,6 +35,7 @@ export function useComposerSkillCreation({
   setSlash,
   setCreateError,
   setCreateBusy,
+  syncTokensFromTextarea,
   refreshSkills,
   onOpenFile,
 }: Options) {
@@ -81,5 +83,18 @@ export function useComposerSkillCreation({
     ],
   );
 
-  return { createSkill };
+  const startSkillCreation = useCallback(() => {
+    setCreatingSkill(true);
+    setCreateError(null);
+  }, [setCreateError, setCreatingSkill]);
+
+  const cancelSkillCreation = useCallback(() => {
+    setCreatingSkill(false);
+    setCreateError(null);
+    const el = ref.current;
+    if (el) syncTokensFromTextarea(el);
+    el?.focus();
+  }, [ref, setCreateError, setCreatingSkill, syncTokensFromTextarea]);
+
+  return { createSkill, startSkillCreation, cancelSkillCreation };
 }

@@ -1,11 +1,7 @@
 import {
-  useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
-  useState,
-  useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -31,56 +27,19 @@ import type {
   UserQuestionReply,
 } from "../model/userQuestion";
 import { isImeComposition } from "../../../shared/lib/keyboard";
-import {
-  rankSkills,
-  hasNativeCommands,
-} from "../../skills/model/skills";
-import { ComposerRunner } from "./ComposerRunner";
-import {
-  withGoalCommand,
-  type GoalAction,
-} from "../model/goalCommand";
-import { ComposerAction } from "./ComposerAction";
-import { ComposerContextBar } from "./ComposerContextBar";
-import { ComposerToolbar } from "./ComposerToolbar";
+import type { GoalAction } from "../model/goalCommand";
+import { ComposerBox } from "./ComposerBox";
+import { ComposerNotices } from "./ComposerNotices";
 import { ComposerOverlays } from "./ComposerOverlays";
-import { ComposerField } from "./ComposerField";
-import { composerSlashItems } from "./composerSlashItems";
-import { AttachmentGallery } from "./AttachmentGallery";
+import { ComposerRunnerMount } from "./ComposerRunnerMount";
+import { ComposerToolbarHost } from "./ComposerToolbarHost";
+import { ComposerWorkspaceBar } from "./ComposerWorkspaceBar";
 import { isWorkspaceModeShortcut } from "../../workspace/ui/WorkspacePicker";
 import type { Worktree } from "../../source-control/model/worktrees";
-import { InboxMiniCard } from "../../inbox/ui/InboxMiniCard";
-import { NoteMiniCard } from "../../notes/ui/NoteMiniCard";
-import { MessageQueue } from "./MessageQueue";
-import { projectKey } from "../../../shared/lib/paths";
 import type { QuoteRequest } from "../model/quoteDraft";
-import { useTabGroupLogos } from "../../projects/hooks/useTabGroupLogos";
-import { useProjectBranchesState } from "../../source-control/hooks/useProjectBranches";
-import {
-  MODEL_CONTROLS_DEFAULT,
-  loadComposerRunner,
-  loadModelControls,
-  subscribeComposerRunner,
-  subscribeModelControls,
-} from "../../settings/model/settings";
-import { resolveTabGroupLogo } from "../../workspace/model/tabGroups";
 import type { NoteComposerCard } from "../../notes/data/notes";
-import { useComposerSkills } from "./useComposerSkills";
-import { UsageLimitNotice } from "./UsageLimitNotice";
-import { ModelRepairNotice } from "./ModelRepairNotice";
-import { PLAN_COMMAND } from "../model/plan";
-import { OPERATOR_COMMAND } from "../model/operatorCommand";
-import { ORCHESTRATOR_COMMAND } from "../model/orchestratorCommand";
-import { DRAFT_COMMAND } from "../model/draftCommand";
-import { consumeBtwPrefix } from "../model/btw";
 import { leadingModeCommand, MODE_COMMAND_INDENT } from "./modeCommands";
-
-import {
-  consumeSessionFolderCommand,
-} from "../model/sessionFolderCommand";
-import type {
-  SessionFolderTarget,
-} from "../model/sessionFolders";
+import type { SessionFolderTarget } from "../model/sessionFolders";
 import { useComposerMcp } from "./useComposerMcp";
 import { useComposerAttachments } from "./useComposerAttachments";
 import { useComposerModes } from "./useComposerModes";
@@ -89,20 +48,18 @@ import { useComposerFocus } from "./useComposerFocus";
 import { useComposerHighlight } from "./useComposerHighlight";
 import { createComposerKeyDown } from "./composerKeyDown";
 import { createComposerPaste } from "./composerPaste";
-import { createComposerSubmit } from "./composerSubmit";
-import { replaceComposerText } from "./composerTextEdit";
 import { useComposerDraft } from "./useComposerDraft";
 import { useComposerEditLastTurn } from "./useComposerEditLastTurn";
 import { useComposerMentionCatalog } from "./useComposerMentionCatalog";
 import { useComposerOverlayState } from "./useComposerOverlayState";
 import { useComposerSkillCreation } from "./useComposerSkillCreation";
+import { useComposerOverlayProps } from "./useComposerOverlayProps";
+import { useComposerDisplayPrefs } from "./useComposerDisplayPrefs";
+import { useComposerSlashCatalog } from "./useComposerSlashCatalog";
+import { useComposerWorktreeBase } from "./useComposerWorktreeBase";
+import { useComposerInput } from "./useComposerInput";
+import { useComposerSend } from "./useComposerSend";
 import type { LastTurnRecall } from "../model/editLastTurn";
-import { useComposerAutocorrect } from "../../settings/model/displayPrefs";
-import {
-  INSET_LAYOUT_DEFAULT,
-  loadInsetLayout,
-  subscribeInsetLayout,
-} from "../../settings/model/appearance";
 import { useLocale } from "../../../shared/lib/locale";
 
 // Compatibility bridge for callers importing this action from the composer.
@@ -309,58 +266,29 @@ export function Composer({
   const attachmentsRef = useRef<Attachment[]>(initialAttachments ?? []);
   const borrowedAttachmentIdsRef = useRef(new Set<string>());
   const submitLockRef = useRef(false);
-  const { branches: draftBranches } = useProjectBranchesState(
+  const resolvedWorktreeBase = useComposerWorktreeBase({
     executionCwd,
-    draftWorkspace && enabled && !busy,
-  );
-  const resolvedWorktreeBase =
-    worktreeBase && worktreeBase !== "HEAD"
-      ? worktreeBase
-      : branch || draftBranches?.current || worktreeBase || undefined;
-  useEffect(() => {
-    if (
-      draftWorkspace &&
-      workspaceMode === "worktree" &&
-      worktreeBase === "HEAD" &&
-      draftBranches?.current
-    ) {
-      onWorktreeBaseChange?.(draftBranches.current);
-    }
-  }, [
-    draftBranches?.current,
     draftWorkspace,
-    onWorktreeBaseChange,
-    workspaceMode,
+    enabled,
+    busy,
     worktreeBase,
-  ]);
+    branch,
+    workspaceMode,
+    onWorktreeBaseChange,
+  });
   const remote = remoteSession;
   // Local indexes (files, skills) must never read a remote session's path.
   const localCwd = remote ? "" : executionCwd;
-  const insetLayout = useSyncExternalStore(
-    subscribeInsetLayout,
-    loadInsetLayout,
-    () => INSET_LAYOUT_DEFAULT,
-  );
-  const modelControls = useSyncExternalStore(
-    subscribeModelControls,
-    loadModelControls,
-    () => MODEL_CONTROLS_DEFAULT,
-  );
-  const controlsBeside = modelControls === "beside";
-  const runnerEnabled = useSyncExternalStore(
-    subscribeComposerRunner,
-    loadComposerRunner,
-  );
-  const autocorrect = useComposerAutocorrect();
-  const [runnerLive, setRunnerLive] = useState(
-    () => busy && loadComposerRunner(),
-  );
-  const groupLogos = useTabGroupLogos();
-  const projectLogoPath = resolveTabGroupLogo(projectKey(cwd), groupLogos);
-
   const {
-    plusRef,
-    plusOpen,
+    insetLayout,
+    controlsBeside,
+    runnerEnabled,
+    autocorrect,
+    projectLogoPath,
+  } = useComposerDisplayPrefs(cwd);
+
+  const overlay = useComposerOverlayState({ cwd, harness });
+  const {
     setPlusOpen,
     slash,
     setSlash,
@@ -374,33 +302,17 @@ export function Composer({
     setSkillActive,
     creatingSkill,
     setCreatingSkill,
-    sessionFolderOpen,
     setSessionFolderOpen,
-    sessionFolders,
-    sessionFolderSelected,
     setSessionFolderSelected,
-    createError,
     setCreateError,
-    createBusy,
     setCreateBusy,
-    skillPickerOpen,
-    pickerOpen: overlayPickerOpen,
     syncTokensFromTextarea,
     openSessionFolderPicker,
     resetTransientOverlays,
     resetAfterDraftReset,
-  } = useComposerOverlayState({ cwd, harness });
+  } = overlay;
 
-  const {
-    draft,
-    setDraft,
-    mountDraft,
-    hasValue,
-    syncHasValue,
-    draftRevisionRef,
-    draftResetCount,
-    insertDraftText,
-  } = useComposerDraft({
+  const draftApi = useComposerDraft({
     ref,
     initialDraft,
     draftResetToken,
@@ -414,6 +326,16 @@ export function Composer({
     setMention,
     onQuoteApplied: resetTransientOverlays,
   });
+  const {
+    draft,
+    setDraft,
+    mountDraft,
+    hasValue,
+    syncHasValue,
+    draftRevisionRef,
+    draftResetCount,
+    insertDraftText,
+  } = draftApi;
 
   const {
     notesEnabled,
@@ -440,62 +362,26 @@ export function Composer({
   });
   const { openPicker: openMcpPicker, close: closeMcp, clear: clearMcp } = mcp;
 
-  const pickerOpen = overlayPickerOpen || mcp.open;
-  const skillCatalog = useComposerSkills({
-    harness,
-    executionCwd: localCwd,
-    sessionId,
-    pickerOpen: pickerOpen && !remote,
-  });
-  const skills = skillCatalog.skills;
-  // Goal is an OpenCode server command, not a discovered file skill. Gating the
-  // plus item on the async catalog made it appear and disappear between renders.
-  const hasGoalSkill = !remote && hasNativeCommands(harness);
-
-  const slashItems = useMemo(
-    () =>
-      composerSlashItems({
-        remote,
-        remotePlan: !!remoteFeatures?.plan,
-        hideTopBar: !!hideTopBar,
-        canSaveDraft: !!(canSaveDraft && onSaveDraft),
-        harness,
-        skills,
-      }),
-    [
-      canSaveDraft,
+  const { rankedSkills, skillNames, hasGoalSkill, refreshSkills } =
+    useComposerSlashCatalog({
       harness,
-      hideTopBar,
-      onSaveDraft,
       remote,
-      remoteFeatures?.plan,
-      skills,
-    ],
-  );
-  const skillLimit = hasNativeCommands(harness)
-    ? Number.POSITIVE_INFINITY
-    : undefined;
-  const rankedSkills = rankSkills(slashItems, slash?.query ?? "", skillLimit);
+      hideTopBar: !!hideTopBar,
+      canSaveDraft: !!(canSaveDraft && onSaveDraft),
+      remotePlan: !!remoteFeatures?.plan,
+      pickerOpen: overlay.pickerOpen || mcp.open,
+      query: slash?.query ?? "",
+      executionCwd: localCwd,
+      sessionId,
+      setSkillActive,
+    });
   const attachmentsSupported = composerAttachmentsSupported({
     allowAttachments,
     remote,
     remoteAttachments: !!remoteFeatures?.attachments,
     harnessSupports: harnessSupportsAttachments(),
   });
-  const {
-    attachments,
-    setAttachments,
-    pasteError,
-    setPasteError,
-    duplicateFlag,
-    addAttachments,
-    removeAttachment,
-    rememberAttachmentRead,
-    pasteFlightRef,
-    pasteGenerationRef,
-    fileDrag,
-    openAttachmentPicker,
-  } = useComposerAttachments({
+  const attachmentsApi = useComposerAttachments({
     harness,
     attachmentsSupported,
     remote,
@@ -510,6 +396,19 @@ export function Composer({
     syncHasValue,
     setPlusOpen,
   });
+  const {
+    attachments,
+    setAttachments,
+    pasteError,
+    setPasteError,
+    duplicateFlag,
+    addAttachments,
+    removeAttachment,
+    rememberAttachmentRead,
+    pasteGenerationRef,
+    fileDrag,
+    openAttachmentPicker,
+  } = attachmentsApi;
   attachmentsRef.current = attachments;
   useEffect(() => {
     onDraftAttachmentsChange?.(attachments);
@@ -520,35 +419,8 @@ export function Composer({
     !inboxCard &&
     !noteCard &&
     !handoffCard;
-  const skillNames = useMemo(
-    () => new Set(slashItems.map((skill) => skill.invocation)),
-    [slashItems],
-  );
   const leadingMode = leadingModeCommand(draft, skillNames);
-  const {
-    planSelected,
-    operatorSelected,
-    orchestrationSelected,
-    draftSelected,
-    goalSelected,
-    setPlanSelected,
-    setGoalSelected,
-    setOperatorSelected,
-    setOrchestrationSelected,
-    setDraftSelected,
-    operatorActive,
-    orchestrationActive,
-    draftActive,
-    planActive,
-    goalActive,
-    activateGoal,
-    clearLeadingMode,
-    togglePlanMode,
-    toggleGoalMode,
-    toggleOperatorMode,
-    toggleOrchestratorMode,
-    toggleDraftMode,
-  } = useComposerModes({
+  const modes = useComposerModes({
     leadingMode,
     skillNames,
     planAdjustToken,
@@ -559,25 +431,20 @@ export function Composer({
     attachmentsRef,
     setPlusOpen,
   });
+  const {
+    setPlanSelected,
+    setGoalSelected,
+    setOrchestrationSelected,
+    setDraftSelected,
+    draftActive,
+    activateGoal,
+  } = modes;
   const modeIndent = leadingMode ? MODE_COMMAND_INDENT : undefined;
   useLayoutEffect(() => {
     // The indent can rewrap the first line after the input already resized.
     if (ref.current) resizeComposer(ref.current);
   }, [modeIndent]);
 
-  useEffect(() => {
-    if (!runnerEnabled) {
-      setRunnerLive(false);
-      return;
-    }
-    if (busy) setRunnerLive(true);
-  }, [busy, runnerEnabled]);
-
-  useEffect(() => {
-    setSkillActive((index) =>
-      rankedSkills.length === 0 ? 0 : Math.min(index, rankedSkills.length - 1),
-    );
-  }, [rankedSkills.length, setSkillActive]);
   useEffect(() => {
     if (draftResetCount === 0) return;
     pasteGenerationRef.current += 1;
@@ -602,41 +469,19 @@ export function Composer({
 
   const { syncHighlightScroll } = useComposerHighlight({ ref, highlightRef, draft });
 
-  // `/btw ` opens the side conversation as soon as it is typed, carrying any
-  // text after it over as the unsent side question.
-  const enterBtwFromPrefix = useCallback(
-    (el: HTMLTextAreaElement) => {
-      if (!onBtwCommand || inboxCard || noteCard || handoffCard) return false;
-      if (attachmentsRef.current.length > 0) return false;
-      const rest = consumeBtwPrefix(el.value);
-      if (rest == null || onBtwCommand(rest, { draft: true }) === false) {
-        return false;
-      }
-      replaceComposerText(el, "");
-      resizeComposer(el);
-      draftRevisionRef.current += 1;
-      setDraft("");
-      onDraftChange?.("");
-      syncHasValue("", attachmentsRef.current);
-      setSlash(null);
-      setMention(null);
-      return true;
-    },
-    [
-      draftRevisionRef,
-      handoffCard,
-      inboxCard,
-      noteCard,
-      onBtwCommand,
-      onDraftChange,
-      setDraft,
-      setMention,
-      setSlash,
-      syncHasValue,
-    ],
-  );
+  const { enterBtwFromPrefix, handleInput } = useComposerInput({
+    cards: { inboxCard, noteCard, handoffCard },
+    onBtwCommand,
+    attachmentsRef,
+    files: attachments,
+    mcp,
+    setPasteError,
+    draft: draftApi,
+    overlay,
+    onDraftChange,
+  });
 
-  const { pickSkill, pickMention } = useComposerPicks({
+  const { pickSkill, pickMention, pickSessionFolder } = useComposerPicks({
     ref,
     slashRef,
     mentionRef,
@@ -647,6 +492,8 @@ export function Composer({
     openMcpPicker,
     openSessionFolderPicker,
     onPlaceInFolder,
+    setSessionFolderOpen,
+    setSessionFolderSelected,
     setDraft,
     setSlash,
     setCreatingSkill,
@@ -656,28 +503,24 @@ export function Composer({
 
   useComposerFocus({ ref, focused, disabled, question, busy, focusToken });
 
-  const { createSkill } = useComposerSkillCreation({
-    ref,
-    slashRef,
-    executionCwd,
-    attachments,
-    setDraft,
-    syncHasValue,
-    setCreatingSkill,
-    setSlash,
-    setCreateError,
-    setCreateBusy,
-    refreshSkills: skillCatalog.refresh,
-    onOpenFile,
-  });
+  const { createSkill, startSkillCreation, cancelSkillCreation } =
+    useComposerSkillCreation({
+      ref,
+      slashRef,
+      executionCwd,
+      attachments,
+      setDraft,
+      syncHasValue,
+      setCreatingSkill,
+      setSlash,
+      setCreateError,
+      setCreateBusy,
+      syncTokensFromTextarea,
+      refreshSkills,
+      onOpenFile,
+    });
 
-  const {
-    resendEdited,
-    setResendEdited,
-    restoreDraft,
-    exitEditMode,
-    recallLastTurn,
-  } = useComposerEditLastTurn({
+  const editLastTurn = useComposerEditLastTurn({
     editLastTurnSupported,
     lastTurnRecall,
     sessionId,
@@ -699,92 +542,37 @@ export function Composer({
     closeMcp,
     clearMcp,
   });
+  const { resendEdited, exitEditMode, recallLastTurn } = editLastTurn;
 
-  const submit = (value: string) => {
-    if (disabled || worktreeRemoved || submitLockRef.current) return;
-    submitLockRef.current = true;
-    void completeSubmit(value).finally(() => {
-      submitLockRef.current = false;
-    });
-  };
-  /**
-   * Sends a goal subcommand right away. The pill keeps the command out of the
-   * composer, so the draft briefly holds it while the turn starts.
-   */
-  const sendGoalSubcommand = (arg: string) => {
-    const el = ref.current;
-    if (!el || disabled || worktreeRemoved) return;
-    if (
-      onGoalAction &&
-      (arg === "pause" || arg === "resume" || arg === "clear")
-    ) {
-      onGoalAction(arg);
-      return;
-    }
-    const next = withGoalCommand(el.value, arg);
-    el.value = next;
-    resizeComposer(el);
-    setDraft(next);
-    onDraftChange?.(next);
-    syncHasValue(next, attachmentsRef.current);
-    submit(next);
-  };
-  const completeSubmit = createComposerSubmit({
+  const { submit, sendGoalSubcommand } = useComposerSend({
     disabled,
     worktreeRemoved,
-    canSaveDraft,
-    draftSelected,
-    remote,
-    hideTopBar: !!hideTopBar,
-    harness,
-    operatorSelected,
-    goalSelected,
-    planSelected,
-    orchestrationSelected,
-    sessionFolderSelected,
-    resendEdited,
-    inboxCard,
-    noteCard,
-    handoffCard,
-    attachments,
-    textareaRef: ref,
-    attachmentsRef,
-    borrowedAttachmentIdsRef,
-    pasteFlightRef,
-    pasteGenerationRef,
-    draftRevisionRef,
-    mcpSelected: mcp.selected,
-    mcpContext: mcp.context,
-    setMcpSelected: mcp.setSelected,
-    clearMcp,
-    openMcpPicker,
-    onDraftChange,
-    onDraftAttachmentsChange,
-    onSaveDraft,
-    onBtwCommand,
-    onCompactContext,
-    onPlaceInFolder,
-    onSubmit,
-    openSessionFolderPicker,
-    restoreDraft,
-    syncHasValue,
-    onEditingLastTurnChange,
-    setDraft,
-    setAttachments,
-    setDraftSelected,
-    setPlusOpen,
-    setSlash,
-    setMention,
-    setCreatingSkill,
-    setCreateError,
-    setPasteError,
-    setResendEdited,
-    setPlanSelected,
-    setGoalSelected,
-    setOperatorSelected,
-    setOrchestrationSelected,
-    setSessionFolderSelected,
-    setSessionFolderOpen,
+    submitLockRef,
+    ref,
+    onGoalAction,
+    draft: draftApi,
+    attachments: { ...attachmentsApi, attachmentsRef, borrowedAttachmentIdsRef },
+    overlay,
+    modes,
+    mcp,
+    edit: editLastTurn,
+    options: {
+      canSaveDraft,
+      remote,
+      hideTopBar: !!hideTopBar,
+      harness,
+      inboxCard,
+      noteCard,
+      handoffCard,
+      onDraftChange,
+      onDraftAttachmentsChange,
+      onSaveDraft,
+      onBtwCommand,
+      onCompactContext,
+      onPlaceInFolder,
+      onSubmit,
+      onEditingLastTurnChange,
+    },
   });
   const onKeyDown = createComposerKeyDown({
     disabled,
@@ -867,54 +655,95 @@ export function Composer({
       : noteCard
         ? t("composer.ph_note")
         : (placeholder ?? t("composer.ph_default"));
-  const handleInput = (el: HTMLTextAreaElement) => {
-    if (enterBtwFromPrefix(el)) return;
-    resizeComposer(el);
-    draftRevisionRef.current += 1;
-    setDraft(el.value);
-    mcp.retain(el.value);
-    setPasteError(null);
-    if (
-      sessionFolderSelected &&
-      !consumeSessionFolderCommand(el.value).matched
-    ) {
-      setSessionFolderSelected(false);
-    }
-    syncHasValue(el.value, attachments);
-    syncTokensFromTextarea(el);
-  };
-  const workspaceBar = hideTopBar ? null : (
-    <ComposerContextBar
-      workspaceBarOutside={workspaceBarOutside}
-      remote={remote}
-      hideProjectPicker={hideProjectPicker}
-      cwd={cwd}
-      executionCwd={executionCwd}
-      recents={recents}
-      projectLogoPath={projectLogoPath}
-      enabled={enabled}
-      onCwdChange={onCwdChange}
-      onNewTerminal={onNewTerminal}
-      worktreeRemoved={worktreeRemoved}
-      hideBranchPicker={hideBranchPicker}
-      draftWorkspace={draftWorkspace}
-      onWorkspaceModeChange={onWorkspaceModeChange}
-      onWorktreeBaseChange={onWorktreeBaseChange}
-      workspaceMode={workspaceMode}
-      resolvedWorktreeBase={resolvedWorktreeBase}
-      busy={busy}
-      branch={branch}
-      onBranchChange={onBranchChange}
-      onWorktreeChange={onWorktreeChange}
-      onManageWorktrees={onManageWorktrees}
-      onFocus={() => ref.current?.focus()}
-      context={context}
-      compacting={compacting}
-      compactSupported={compactSupported}
-      onCompactContext={onCompactContext}
-      contextAnchor={boxRef}
+  const focusComposer = () => ref.current?.focus();
+  const workspaceBar = (
+    <ComposerWorkspaceBar
+      hidden={hideTopBar}
+      outside={workspaceBarOutside}
+      project={{
+        remote,
+        hideProjectPicker,
+        cwd,
+        executionCwd,
+        recents,
+        projectLogoPath,
+        enabled,
+        worktreeRemoved,
+        onCwdChange,
+        onNewTerminal,
+      }}
+      worktree={{
+        hideBranchPicker,
+        draftWorkspace,
+        workspaceMode,
+        resolvedWorktreeBase,
+        busy,
+        branch,
+        onWorkspaceModeChange,
+        onWorktreeBaseChange,
+        onBranchChange,
+        onWorktreeChange,
+        onManageWorktrees,
+      }}
+      context={{
+        usage: context,
+        compacting,
+        compactSupported,
+        onCompactContext,
+        anchor: boxRef,
+      }}
+      onFocus={focusComposer}
     />
   );
+  // A session-folder pick turns the slash command into text the picker owns.
+  const dismissSessionFolder = () => setSessionFolderOpen(false);
+  const notices = (
+    <ComposerNotices
+      harness={harness}
+      model={model}
+      onUseModel={onModelChange}
+      usageLimit={usageLimit}
+      onResume={onUsageLimitResume}
+      onResumeAtReset={onUsageLimitResumeAtReset}
+      onDismiss={onUsageLimitDismiss}
+      messages={queuedMessages}
+      status={queueStatus}
+      onDelete={onDeleteQueuedMessage}
+      onEdit={onEditQueuedMessage}
+      onEditingChange={onQueuedMessageEditingChange}
+      onSteer={onSteerQueuedMessage}
+      onQueueResume={onResumeQueue}
+    >
+      {children}
+    </ComposerNotices>
+  );
+  const overlayProps = useComposerOverlayProps({
+    shell,
+    compact,
+    beforeComposer: notices,
+    question,
+    onQuestionReply,
+    onQuestionInteraction,
+    mcp,
+    focus: focusComposer,
+    overlay,
+    skill: {
+      ranked: rankedSkills,
+      onPick: pickSkill,
+      createSkill,
+      startSkillCreation,
+      cancelSkillCreation,
+    },
+    mention: {
+      open: mentionOpen,
+      files: rankedFiles,
+      loading: mentionLoading,
+      notesEnabled,
+      onPick: pickMention,
+    },
+    folder: { onPick: pickSessionFolder, onDismiss: dismissSessionFolder },
+    executionCwd,
+  });
   return (
     <div
       data-composer
@@ -922,279 +751,102 @@ export function Composer({
       onMouseDown={disabled ? undefined : onFocus}
       onKeyDownCapture={disabled ? undefined : onComposerKeyDown}
     >
-      <ComposerOverlays
-        shell={shell}
-        compact={compact}
-        question={question}
-        onQuestionReply={onQuestionReply}
-        onQuestionInteraction={onQuestionInteraction}
-        mcpPickerOpen={mcp.open}
-        mcpConnections={mcp.connections}
-        mcpLoading={mcp.loading}
-        mcpError={mcp.error}
-        onMcpPick={mcp.pick}
-        onMcpManage={() => {
-          closeMcp();
-          window.dispatchEvent(new Event("kernelcode:open-mcp-settings"));
-        }}
-        onMcpDismiss={(reason) => {
-          closeMcp();
-          if (reason === "escape") ref.current?.focus();
-        }}
-        sessionFolderOpen={sessionFolderOpen}
-        sessionFolders={sessionFolders}
-        onSessionFolderPick={(target) => {
-          setSessionFolderOpen(false);
-          setSessionFolderSelected(true);
-          onPlaceInFolder?.(target);
-          const el = ref.current;
-          if (!el) return;
-          const cursor = el.selectionStart ?? el.value.length;
-          if (/^\s*\/add-to-folder$/i.test(el.value)) {
-            const next = `${el.value} `;
-            replaceComposerText(el, next);
-            resizeComposer(el);
-            setDraft(next);
-            syncHasValue(next, attachmentsRef.current);
-          } else {
-            el.setSelectionRange(cursor, cursor);
-          }
-          requestAnimationFrame(() => el.focus());
-        }}
-        onSessionFolderDismiss={() => {
-          setSessionFolderOpen(false);
-          ref.current?.focus();
-        }}
-        skillPickerOpen={skillPickerOpen}
-        rankedSkills={rankedSkills}
-        slashQuery={slash?.query ?? ""}
-        skillActive={skillActive}
-        creatingSkill={creatingSkill}
-        executionCwd={executionCwd}
-        createError={createError}
-        createBusy={createBusy}
-        onSkillActive={setSkillActive}
-        onPickSkill={pickSkill}
-        onSkillStartCreate={() => {
-          setCreatingSkill(true);
-          setCreateError(null);
-        }}
-        onSkillCancelCreate={() => {
-          setCreatingSkill(false);
-          setCreateError(null);
-          const el = ref.current;
-          if (el) syncTokensFromTextarea(el);
-          el?.focus();
-        }}
-        onCreateSkill={createSkill}
-        mentionOpen={mentionOpen}
-        pickerOpen={pickerOpen}
-        rankedFiles={rankedFiles}
-        mentionQuery={mention?.query ?? ""}
-        mentionActive={mentionActive}
-        mentionLoading={mentionLoading}
-        notesEnabled={notesEnabled}
-        onMentionActive={setMentionActive}
-        onPickMention={pickMention}
-        beforeComposer={
-          <>
-            {children}
-            <ModelRepairNotice
+      <ComposerOverlays {...overlayProps}>
+        <ComposerBox
+          boxRef={boxRef}
+          editing={resendEdited}
+          fileDrag={fileDrag}
+          attachments={attachments}
+          duplicateFlag={duplicateFlag}
+          onRemoveAttachment={removeAttachment}
+          workspaceBar={workspaceBarOutside ? null : workspaceBar}
+          workspaceBarOutside={workspaceBarOutside}
+          pasteError={pasteError}
+          inboxCard={inboxCard}
+          noteCard={noteCard}
+          onInboxCardDismiss={onInboxCardDismiss}
+          onNoteCardDismiss={onNoteCardDismiss}
+          field={{
+            textareaRef: ref,
+            highlightRef,
+            draft,
+            mode: leadingMode,
+            names: skillNames,
+            mentions: mentionIndex.labels,
+            mcpTags: mcp.selected,
+            modeIndent,
+            fieldPadding,
+            navigationEmpty,
+            autocorrect,
+            mountDraft,
+            placeholder: placeholderText,
+            inputAriaLabel,
+            disabled,
+            onFocus,
+            onKeyDown,
+            onPaste,
+            onScroll: syncHighlightScroll,
+            onTokens: syncTokensFromTextarea,
+            onInput: handleInput,
+          }}
+          controls={
+            <ComposerToolbarHost
+              compact={compact}
+              workspaceBarOutside={workspaceBarOutside}
+              overlay={overlay}
+              modes={modes}
+              attachmentsSupported={attachmentsSupported}
+              remote={remote}
+              remoteFeatures={remoteFeatures}
               harness={harness}
-              model={model}
-              onUseModel={onModelChange}
-            />
-            {usageLimit ? (
-              <UsageLimitNotice
-                limit={usageLimit}
-                onResume={onUsageLimitResume}
-                onResumeAtReset={onUsageLimitResumeAtReset}
-                onDismiss={onUsageLimitDismiss}
-              />
-            ) : null}
-            <MessageQueue
-              messages={queuedMessages}
-              status={queueStatus}
-              onDelete={onDeleteQueuedMessage}
-              onEdit={onEditQueuedMessage}
-              onEditingChange={onQueuedMessageEditingChange}
-              onSteer={onSteerQueuedMessage}
-              onResume={onResumeQueue}
-            />
-          </>
-        }
-      >
-        <div
-          ref={boxRef}
-          data-composer-box
-          data-composer-editing={resendEdited ? "" : undefined}
-          className={`relative z-10 border ${
-            resendEdited
-              ? "edit-last-turn-composer rounded-lg"
-              : "rounded-lg border-content/10 has-focus:border-content/20"
-          } ${
-            fileDrag
-              ? "border-accent/60"
-              : resendEdited
-                ? ""
-                : "border-content/10 has-focus:border-content/20"
-          }`}
-        >
-          {fileDrag ? (
-            <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center rounded-[inherit] bg-accent/8 text-[12px] text-content/70">
-              {t("composer.drop")}
-            </div>
-          ) : null}
-          {attachments.length > 0 ? (
-            <AttachmentGallery
-              attachments={attachments}
-              flaggedIds={duplicateFlag.ids}
-              flagToken={duplicateFlag.token}
-              onRemove={removeAttachment}
-            />
-          ) : null}
-
-          {workspaceBarOutside ? null : workspaceBar}
-
-          {pasteError ? (
-            <p role="alert" className="px-3 pt-2 text-xs text-red-400">
-              {pasteError}
-            </p>
-          ) : null}
-
-          {inboxCard ? (
-            <InboxMiniCard card={inboxCard} onDismiss={onInboxCardDismiss} />
-          ) : null}
-
-          {noteCard ? (
-            <NoteMiniCard card={noteCard} onDismiss={onNoteCardDismiss} />
-          ) : null}
-
-          <ComposerField
-            textareaRef={ref}
-            highlightRef={highlightRef}
-            draft={draft}
-            mode={leadingMode}
-            names={skillNames}
-            mentions={mentionIndex.labels}
-            mcpTags={mcp.selected}
-            modeIndent={modeIndent}
-            fieldPadding={fieldPadding}
-            navigationEmpty={navigationEmpty}
-            workspaceBarOutside={workspaceBarOutside}
-            autocorrect={autocorrect}
-            mountDraft={mountDraft}
-            placeholder={placeholderText}
-            inputAriaLabel={inputAriaLabel}
-            disabled={disabled}
-            onFocus={onFocus}
-            onKeyDown={onKeyDown}
-            onPaste={onPaste}
-            onScroll={syncHighlightScroll}
-            onTokens={syncTokensFromTextarea}
-            onInput={handleInput}
-          />
-          <ComposerToolbar
-            compact={compact}
-            workspaceBarOutside={workspaceBarOutside}
-            plus={{
-              anchor: plusRef,
-              open: plusOpen,
-              onToggle: () => setPlusOpen((open) => !open),
-              onDismiss: () => setPlusOpen(false),
-              attachmentsSupported,
-              remote,
-              remoteFeatures,
-              harness,
-              planActive,
-              goalActive,
-              operatorActive,
-              orchestrationActive,
-              draftActive,
-              hasGoalSkill,
-              hideTopBar: !!hideTopBar,
-              showDraft: !!canSaveDraft && !!onSaveDraft,
-              onUpload: openAttachmentPicker,
-              onTogglePlan: togglePlanMode,
-              onToggleGoal: toggleGoalMode,
-              onToggleOperator: toggleOperatorMode,
-              onToggleOrchestrator: toggleOrchestratorMode,
-              onToggleDraft: toggleDraftMode,
-            }}
-            modes={{
-              operator: operatorActive,
-              orchestration: orchestrationActive,
-              plan: planActive,
-              goal: goalActive,
-              draft: draftActive,
-              onClearOperator: () => {
-                setOperatorSelected(false);
-                clearLeadingMode(OPERATOR_COMMAND.name);
-                ref.current?.focus();
-              },
-              onClearOrchestrator: () => {
-                setOrchestrationSelected(false);
-                clearLeadingMode(ORCHESTRATOR_COMMAND.name);
-                ref.current?.focus();
-              },
-              onClearPlan: () => {
-                setPlanSelected(false);
-                clearLeadingMode(PLAN_COMMAND.name);
-                ref.current?.focus();
-              },
-              onClearDraft: () => {
-                setDraftSelected(false);
-                clearLeadingMode(DRAFT_COMMAND.name);
-                ref.current?.focus();
-              },
-              onGoalCommand: (arg) => {
+              hasGoalSkill={hasGoalSkill}
+              hideTopBar={!!hideTopBar}
+              showDraft={!!canSaveDraft && !!onSaveDraft}
+              onUpload={openAttachmentPicker}
+              model={{
+                harness,
+                model,
+                values: modelSettings,
+                allowedHarnesses: allowedModelHarnesses,
+                project: cwd,
+                hideSettings: controlsBeside,
+                hotkeys: hotkeys && enabled,
+                controlsBeside,
+                runtimeMode,
+                busy,
+                onChange: onModelChange,
+                onSettingsChange: onModelSettingsChange,
+                onRuntimeModeChange,
+                onFocus: focusComposer,
+              }}
+              editing={{ active: resendEdited, onExit: exitEditMode }}
+              action={{
+                busy,
+                disabled,
+                hasValue: hasValue && !worktreeRemoved,
+                allowBusySubmit,
+                label: draftActive
+                  ? t("composer.save_draft")
+                  : t("composer.send"),
+                onSend: () => submit(ref.current?.value ?? ""),
+                onStop: () => onStop?.(),
+              }}
+              onGoalCommand={(arg) => {
                 if (arg) sendGoalSubcommand(arg);
                 else activateGoal();
-              },
-            }}
-            model={{
-              harness,
-              model,
-              values: modelSettings,
-              allowedHarnesses: allowedModelHarnesses,
-              project: cwd,
-              hideSettings: controlsBeside,
-              hotkeys: hotkeys && enabled,
-              controlsBeside,
-              runtimeMode,
-              busy,
-              onChange: onModelChange,
-              onSettingsChange: (settings) => onModelSettingsChange?.(settings),
-              onRuntimeModeChange,
-              onClose: () => ref.current?.focus(),
-            }}
-            resendEdited={resendEdited}
-            onExitEditMode={exitEditMode}
-            action={
-              <ComposerAction
-                busy={busy}
-                disabled={disabled}
-                hasValue={hasValue && !worktreeRemoved}
-                allowBusySubmit={allowBusySubmit}
-                label={
-                  draftActive ? t("composer.save_draft") : t("composer.send")
-                }
-                onSend={() => submit(ref.current?.value ?? "")}
-                onStop={() => onStop?.()}
-              />
-            }
-          />
-        </div>
+              }}
+            />
+          }
+        />
         {workspaceBarOutside ? workspaceBar : null}
-        {runnerLive && runnerEnabled && !remote ? (
-          <ComposerRunner
-            boxRef={boxRef}
-            cwd={cwd}
-            busy={busy}
-            enabled={enabled}
-            onExited={() => setRunnerLive(false)}
-          />
-        ) : null}
+        <ComposerRunnerMount
+          boxRef={boxRef}
+          cwd={cwd}
+          busy={busy}
+          enabled={enabled}
+          remote={remote}
+          runnerEnabled={runnerEnabled}
+        />
       </ComposerOverlays>
     </div>
   );

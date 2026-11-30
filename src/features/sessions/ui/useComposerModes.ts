@@ -148,6 +148,31 @@ export function useComposerModes({
     ref.current?.focus();
   };
 
+  /** A mode pill's close button also drops its leading command from the text. */
+  const clearOperatorMode = () => {
+    setOperatorSelected(false);
+    clearLeadingMode(OPERATOR_COMMAND.name);
+    ref.current?.focus();
+  };
+
+  const clearOrchestratorMode = () => {
+    setOrchestrationSelected(false);
+    clearLeadingMode(ORCHESTRATOR_COMMAND.name);
+    ref.current?.focus();
+  };
+
+  const clearPlanMode = () => {
+    setPlanSelected(false);
+    clearLeadingMode(PLAN_COMMAND.name);
+    ref.current?.focus();
+  };
+
+  const clearDraftMode = () => {
+    setDraftSelected(false);
+    clearLeadingMode(DRAFT_COMMAND.name);
+    ref.current?.focus();
+  };
+
   return {
     planSelected,
     operatorSelected,
@@ -166,6 +191,10 @@ export function useComposerModes({
     goalActive,
     activateGoal,
     clearLeadingMode,
+    clearOperatorMode,
+    clearOrchestratorMode,
+    clearPlanMode,
+    clearDraftMode,
     togglePlanMode,
     toggleGoalMode,
     toggleOperatorMode,

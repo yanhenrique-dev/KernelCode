@@ -212,6 +212,19 @@ describe("Composer characterization", () => {
     expect(document.activeElement).toBe(textarea());
   });
 
+  it("clears a typed mode command from its pill", async () => {
+    await render();
+    await type("/plan ");
+    const pill = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Turn off Plan mode"]',
+    );
+    expect(pill).not.toBeNull();
+
+    click(pill!);
+    expect(textarea().value).toBe("");
+    expect(document.activeElement).toBe(textarea());
+  });
+
   it("turns pasted prose into an attachment chip", async () => {
     await render();
     const event = new Event("paste", { bubbles: true, cancelable: true });

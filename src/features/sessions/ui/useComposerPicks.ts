@@ -30,6 +30,8 @@ export function useComposerPicks({
   openMcpPicker,
   openSessionFolderPicker,
   onPlaceInFolder,
+  setSessionFolderOpen,
+  setSessionFolderSelected,
   setDraft,
   setSlash,
   setCreatingSkill,
@@ -46,6 +48,8 @@ export function useComposerPicks({
   openMcpPicker: (caret: number) => void;
   openSessionFolderPicker: () => void;
   onPlaceInFolder?: (target: SessionFolderTarget) => void;
+  setSessionFolderOpen: (open: boolean) => void;
+  setSessionFolderSelected: (selected: boolean) => void;
   setDraft: (draft: string) => void;
   setSlash: (token: SlashToken | null) => void;
   setCreatingSkill: (creating: boolean) => void;
@@ -155,5 +159,35 @@ export function useComposerPicks({
     ],
   );
 
-  return { pickSkill, pickMention };
+  const pickSessionFolder = useCallback(
+    (target: SessionFolderTarget) => {
+      setSessionFolderOpen(false);
+      setSessionFolderSelected(true);
+      onPlaceInFolder?.(target);
+      const el = ref.current;
+      if (!el) return;
+      const cursor = el.selectionStart ?? el.value.length;
+      if (/^\s*\/add-to-folder$/i.test(el.value)) {
+        const next = `${el.value} `;
+        replaceComposerText(el, next);
+        resizeComposer(el);
+        setDraft(next);
+        syncHasValue(next, attachmentsRef.current);
+      } else {
+        el.setSelectionRange(cursor, cursor);
+      }
+      requestAnimationFrame(() => el.focus());
+    },
+    [
+      attachmentsRef,
+      onPlaceInFolder,
+      ref,
+      setDraft,
+      setSessionFolderOpen,
+      setSessionFolderSelected,
+      syncHasValue,
+    ],
+  );
+
+  return { pickSkill, pickMention, pickSessionFolder };
 }
