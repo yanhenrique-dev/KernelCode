@@ -1,5 +1,19 @@
-use super::*;
 use serde_json::json;
+
+#[cfg(unix)]
+use super::diff::create_secure_tmp_dir;
+use super::diff::{
+    git_unified_hunks, next_iteration_change_page, parse_git_diff_hunks,
+    parse_iteration_change_list, sniff_content, FileContent,
+};
+use super::pull_requests::{
+    latest_iteration_commits, normalize_pr_state, parse_pr, parse_pr_list, parse_pr_thread,
+};
+use super::remote::{
+    normalize_azure_devops_url, percent_decode, project_repo_from_remote, validate_repo,
+    wit_project,
+};
+use super::work_items::{parse_wit, parse_wit_thread, wit_wiql};
 
 #[test]
 fn normalizes_organization_urls() {

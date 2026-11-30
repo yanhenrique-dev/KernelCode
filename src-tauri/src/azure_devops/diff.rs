@@ -7,10 +7,11 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use super::{
-    azure_get_bytes, encode_segment, string_field, AppResult, AzureDevOpsConfig, API_VERSION,
-    MAX_DIFF_FILE_BYTES,
-};
+use crate::error::AppResult;
+
+use super::http::{azure_get_bytes, API_VERSION, MAX_DIFF_FILE_BYTES};
+use super::model::{string_field, AzureDevOpsConfig};
+use super::remote::encode_segment;
 
 pub(crate) struct IterationChange {
     pub(crate) path: String,
