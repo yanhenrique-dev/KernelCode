@@ -28,7 +28,7 @@ backlog) e o commit correspondente quando fechado.
 | R2-08 | P2 | hipótese | hipótese | `opencodeLifecycle.ts:22,52-64` | Teardown não owner-scoped pode fechar o SSE recém-criado |
 | R2-09 | P2 | hipótese | hipótese | `power.rs:191-215,229-271` | Bus logind travado prende o worker de power sem timeout |
 | R2-10 | P2 | hipótese | hipótese | `harness/supervise.rs:119-152`, `harness/host.rs:93-128` | Stdout do filho antigo entra no parser do filho novo (sem epoch/pid) |
-| R2-11 | P2 | confirmado | **corrigindo** | `harness/supervise.rs:154-174`, `harness/process.rs:208-239` | Descendentes do CLI sobrevivem ao exit/crash da sessão |
+| R2-11 | P2 | confirmado | **corrigido** (`d93abef`) | `harness/supervise.rs:154-174`, `harness/process.rs:208-239` | Descendentes do CLI sobrevivem ao exit/crash da sessão |
 | R2-12 | P3 | hipótese | backlog | `harness/supervise.rs:206-211` | Filho TERM-resistant sobrevive ao quit se o app sair durante a escalada |
 | R2-13 | P3 | confirmado | backlog | `pasteboard.rs:101-113` | Nome de arquivo não-UTF8 vira U+FFFD e não é anexado |
 | R2-14 | P3 | confirmado | backlog | `pasteboard.rs:221-237` | Paste bloqueia worker async por até 5 s |
@@ -120,6 +120,7 @@ backlog) e o commit correspondente quando fechado.
 | R3-02 | `dda1b46` | cargo test gitlab 16, cargo test 807, fmt, clippy |
 | F2-07 | `64bd9b4` | 17 testes focados, sessions/ui 612, eslint, boundaries |
 | R1-08 | `cbc9d56` | cargo test session_store 80 + files 48, fmt, clippy |
+| R2-11 | `d93abef` | cargo test harness 78, fmt, clippy |
 
 ## Fila P2 confirmada
 
