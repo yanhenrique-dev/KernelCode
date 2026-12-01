@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 
 use super::fd::close_fd;
-use super::signals::{hangup, hangup_foreground};
+use super::signals::{foreground_pgrp, hangup, hangup_pgrp, kill_pgrp};
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -115,11 +115,22 @@ impl PtyHost {
             map.drain().map(|(_, live)| live).collect()
         };
         let pids: Vec<u32> = kids.iter().map(|live| live.pid).collect();
+        // Resolve each foreground group before the shell is hung up or the
+        // master closes: once the session leader dies `TIOCGPGRP` reads 0, and
+        // after `close_live` there is no descriptor left to ask. The job may
+        // ignore HUP/TERM and runs in its own group that `terminate_all` never
+        // reaches, so this pgrp is the only handle on it.
+        #[cfg(unix)]
+        let mut foreground: Vec<libc::pid_t> = Vec::new();
         for live in kids {
             #[cfg(unix)]
             {
+                let pgrp = live.with_master(foreground_pgrp).flatten();
                 hangup(live.pid);
-                live.with_master(hangup_foreground);
+                if let Some(pgrp) = pgrp {
+                    hangup_pgrp(pgrp);
+                    foreground.push(pgrp);
+                }
                 close_live(&live);
             }
         }
@@ -127,6 +138,13 @@ impl PtyHost {
         // before this returns. `terminate`'s detached escalate thread never gets
         // to run, and every shell is its own `setsid` session that outlives us.
         crate::harness::terminate_all(&pids);
+        // `terminate_all` only reaches each shell's group. The foreground jobs
+        // were moved to their own group, so kill them here, synchronously:
+        // this is the step that guarantees quit leaves no orphan.
+        #[cfg(unix)]
+        for pgrp in foreground {
+            kill_pgrp(pgrp);
+        }
     }
 }
 

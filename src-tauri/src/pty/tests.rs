@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::fd::{close_fd, dup_fd, open_pty};
+use super::fd::{close_fd, dup_fd, dup_stdio, open_pty};
 use super::io::{pty_should_flush, PTY_COALESCE, READ_CHUNK, WRITE_CHUNK, WRITE_QUEUE};
 use super::model::{LivePty, PtyHost};
 use super::shell::{login_args, usable_shell};
@@ -206,4 +206,270 @@ fn pty_write_channel_preserves_order_and_bounds_memory() {
         vec![1, 2, 3, 4, 5],
         "the writer thread must deliver submissions in order"
     );
+}
+
+/// Quit has to kill a foreground job that ignores HUP/TERM before `kill_all`
+/// returns. Interactive job control gives that job its own process group, out
+/// of reach of `terminate_all` (which only signals the shell's group), and the
+/// old one-second escalation thread never runs once the app exits.
+#[test]
+fn kill_all_sigkills_a_foreground_job_that_ignores_hangup() {
+    use std::os::unix::process::CommandExt;
+    use std::process::Command;
+
+    let dir = std::env::temp_dir().join(format!("kernelcode-pty-kill-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let pid_path = dir.join("job.pid");
+
+    let mut guard = PtyJobGuard {
+        shell: None,
+        job_pgrp: None,
+        master: None,
+        slave: None,
+        dir: dir.clone(),
+    };
+
+    let (master, slave) = open_pty(80, 24).expect("open pty");
+    guard.master = Some(master);
+    guard.slave = Some(slave);
+
+    let mut command = Command::new("/bin/sh");
+    command
+        .arg("-i")
+        .env("TERM", "xterm")
+        .env("ENV", "/dev/null")
+        .stdin(dup_stdio(slave).expect("stdin duplicate"))
+        .stdout(dup_stdio(slave).expect("stdout duplicate"))
+        .stderr(dup_stdio(slave).expect("stderr duplicate"));
+
+    // SAFETY: `pre_exec` runs in the forked child and only calls the
+    // async-signal-safe `setsid`, `ioctl` and `close`, capturing one `Copy`
+    // descriptor and retaining no parent memory.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::setsid() < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            // The shell owns the terminal so job control can hand it to the
+            // foreground job, which is what `TIOCGPGRP` reports on the master.
+            if libc::ioctl(0, libc::TIOCSCTTY as _, 0) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            if slave > 2 {
+                libc::close(slave);
+            }
+            Ok(())
+        });
+    }
+
+    let child = command.spawn().expect("spawn interactive test shell");
+    close_fd(slave);
+    guard.slave = None;
+    let shell_pid = child.id();
+    guard.shell = Some(child);
+
+    // The inner shell ignores both courtesy signals, stays in the terminal's
+    // foreground group while it sleeps and reports its own pid.
+    let script = "trap \"\" HUP TERM; echo $$ > \"$1\"; sleep 60";
+    let line = format!(
+        "sh -c {} sh {}\n",
+        sh_quote(script),
+        sh_quote(&pid_path.to_string_lossy())
+    );
+    write_all_fd(master, line.as_bytes());
+
+    let job_pid = wait_for_pid_file(&pid_path, Duration::from_secs(10));
+    assert!(job_pid > 1, "job reported an invalid pid: {job_pid}");
+    guard.job_pgrp = Some(job_pid);
+    assert_ne!(
+        i32::try_from(shell_pid).unwrap(),
+        job_pid,
+        "job control must put the job in its own process group"
+    );
+
+    let until = Instant::now() + Duration::from_secs(5);
+    while test_foreground_pgrp(master) != Some(job_pid) {
+        assert!(
+            Instant::now() < until,
+            "job {job_pid} never became the terminal's foreground group"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        process_alive(job_pid),
+        "the test job must be alive before kill_all"
+    );
+
+    // Prove the trap is active: otherwise the courtesy HUP/TERM would kill a
+    // normal job and the test could pass on the old code without the
+    // synchronous SIGKILL.
+    for signal in [libc::SIGHUP, libc::SIGTERM] {
+        // SAFETY: `job_pid` is a validated positive pid whose process group
+        // was verified above; `kill` retains no memory after return.
+        let sent = unsafe { libc::kill(-job_pid, signal) };
+        assert_eq!(sent, 0, "failed to signal the test job's group");
+    }
+    thread::sleep(Duration::from_millis(50));
+    assert!(
+        process_alive(job_pid),
+        "the test job must still ignore HUP/TERM"
+    );
+
+    let (writer, _write_rx) = mpsc::sync_channel(1);
+    let host = PtyHost::new();
+    host.insert(
+        "term".into(),
+        Arc::new(LivePty {
+            cwd: dir.clone(),
+            writer: Mutex::new(writer),
+            master_fd: Mutex::new(guard.master.take().expect("master already handed off")),
+            closed: AtomicBool::new(false),
+            pid: shell_pid,
+        }),
+    );
+
+    host.kill_all();
+
+    // The old detached escalation fires after one second; a synchronous
+    // SIGKILL lands here and leaves nothing runnable well before that.
+    assert!(
+        wait_process_dead(job_pid, Duration::from_millis(300)),
+        "kill_all returned with foreground job {job_pid} still alive; the quit path must SIGKILL the job's group synchronously"
+    );
+    guard.job_pgrp = None;
+}
+
+/// Owns every resource the test allocates, so an early panic still kills the
+/// interactive shell, its foreground job and removes the temp directory.
+struct PtyJobGuard {
+    shell: Option<std::process::Child>,
+    job_pgrp: Option<i32>,
+    master: Option<i32>,
+    slave: Option<i32>,
+    dir: std::path::PathBuf,
+}
+
+impl Drop for PtyJobGuard {
+    fn drop(&mut self) {
+        // SAFETY: `getpgrp` takes no arguments and cannot fail.
+        let own_pgrp = unsafe { libc::getpgrp() };
+        if let Some(fd) = self.master {
+            if let Some(pgrp) = test_foreground_pgrp(fd) {
+                kill_test_pgrp(pgrp, own_pgrp);
+            }
+        }
+        if let Some(pgrp) = self.job_pgrp {
+            kill_test_pgrp(pgrp, own_pgrp);
+        }
+        if let Some(fd) = self.master.take() {
+            close_fd(fd);
+        }
+        if let Some(fd) = self.slave.take() {
+            close_fd(fd);
+        }
+        if let Some(mut child) = self.shell.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn kill_test_pgrp(pgrp: i32, own_pgrp: i32) {
+    if pgrp <= 1 || pgrp == own_pgrp {
+        return;
+    }
+    // SAFETY: `pgrp` was validated positive and different from our own group,
+    // so `-pgrp` names a real group and is never the special `-1`.
+    unsafe {
+        libc::kill(-pgrp, libc::SIGKILL);
+    }
+}
+
+fn test_foreground_pgrp(master_fd: i32) -> Option<i32> {
+    let mut pgrp: libc::pid_t = 0;
+    // SAFETY: `master_fd` is an open master descriptor here and `pgrp` is a
+    // live, correctly typed local that `TIOCGPGRP` fills in.
+    if unsafe { libc::ioctl(master_fd, libc::TIOCGPGRP, &mut pgrp) } != 0 || pgrp <= 1 {
+        return None;
+    }
+    Some(pgrp)
+}
+
+fn sh_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+fn write_all_fd(fd: i32, mut bytes: &[u8]) {
+    while !bytes.is_empty() {
+        // SAFETY: `bytes` is a live readable slice and `fd` is the open pty
+        // master; the call neither retains the pointer nor the memory.
+        let written = unsafe { libc::write(fd, bytes.as_ptr().cast(), bytes.len()) };
+        if written > 0 {
+            bytes = &bytes[written as usize..];
+            continue;
+        }
+        let error = std::io::Error::last_os_error();
+        assert_eq!(
+            error.kind(),
+            std::io::ErrorKind::Interrupted,
+            "write to pty failed: {error}"
+        );
+    }
+}
+
+fn wait_for_pid_file(path: &std::path::Path, timeout: Duration) -> i32 {
+    let until = Instant::now() + timeout;
+    loop {
+        if let Ok(text) = std::fs::read_to_string(path) {
+            if let Ok(pid) = text.trim().parse::<i32>() {
+                return pid;
+            }
+        }
+        assert!(
+            Instant::now() < until,
+            "the test job never wrote its pid to {}",
+            path.display()
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// A SIGKILLed job can linger as a zombie until its parent reaps it, so treat
+/// `kill(pid, 0)` failure and the Linux zombie state as dead.
+fn process_alive(pid: i32) -> bool {
+    assert!(pid > 1, "refusing to probe an invalid pid");
+    // SAFETY: `pid` is a validated positive pid, so this cannot become the
+    // special `kill(0, 0)`/`kill(-1, 0)`; `kill` has no memory-safety terms.
+    if unsafe { libc::kill(pid, 0) } != 0 {
+        return false;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if matches!(proc_state(pid), Some('Z') | Some('X')) {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(target_os = "linux")]
+fn proc_state(pid: i32) -> Option<char> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let (_, fields) = stat.rsplit_once(')')?;
+    fields.trim_start().chars().next()
+}
+
+fn wait_process_dead(pid: i32, timeout: Duration) -> bool {
+    let until = Instant::now() + timeout;
+    loop {
+        if !process_alive(pid) {
+            return true;
+        }
+        if Instant::now() >= until {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
 }
