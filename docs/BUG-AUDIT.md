@@ -56,8 +56,8 @@ backlog) e o commit correspondente quando fechado.
 | ID | Sev. | Confiança | Status | Local | Defeito |
 | --- | --- | --- | --- | --- | --- |
 | R1-01 | P1 | confirmado | **corrigido** (`3c9f2b9`) | `control/permissions.rs:86-101` | Symlink pendente no write scope escapa do checkout |
-| R1-02 | P2 | confirmado | confirmado | `session_store/upsert.rs:153-163` | Autosave de uma janela reverte metadados salvos em outra |
-| R1-03 | P2 | confirmado | confirmado | `session_store/records.rs:124-162` | Sessão apagada reaparece pelo autosave de outra janela |
+| R1-02 | P2 | confirmado | **corrigindo** | `session_store/upsert.rs:153-163` | Autosave de uma janela reverte metadados salvos em outra |
+| R1-03 | P2 | confirmado | **corrigindo** | `session_store/records.rs:124-162` | Sessão apagada reaparece pelo autosave de outra janela |
 | R1-04 | P2 | confirmado | confirmado | `session_store/workspace.rs:24-39,192-214` | `in_flight` global: duas janelas apagam os refs uma da outra |
 | R1-05 | P2 | confirmado | **corrigido** (`462e1b0`) | `autostart.rs:74-85,133-146` | `Hidden=true` é reescrito sem `Hidden` e volta a ligar |
 | R1-06 | P2 | confirmado | **corrigido** (`5434215`) | `app_paths.rs:63-82` | Token/config escrito direto: truncado ou parcial em corrida |
@@ -78,9 +78,9 @@ backlog) e o commit correspondente quando fechado.
 | R3-04 | P2 | hipótese | hipótese | `azure_devops/http.rs:60-103` | Config “conectada” com PAT inválido/anônimo; 203 vira JSON inválido |
 | R3-05 | P2 | confirmado | **corrigido** (`b002a46`) | `work_item_http.rs:73,84-114` | Corpo HTTP sem limite pode esgotar a RAM |
 | R3-06 | P2 | hipótese | hipótese | `jira/issues.rs:59-87` | Paginação pode não terminar |
-| R3-07 | P2 | confirmado | confirmado | `azure_devops/pull_requests.rs:38-46,97-126` | Diff de PR vazio com `truncated=false` |
+| R3-07 | P2 | confirmado | **corrigindo** | `azure_devops/pull_requests.rs:38-46,97-126` | Diff de PR vazio com `truncated=false` |
 | R3-08 | P2 | confirmado | **corrigido** (`7da36b6`) | `mcp/config.rs:87-101`, `config_edit.rs:261-322` | Symlink `.opencode` grava config global fora do projeto |
-| R3-09 | P2 | confirmado | confirmado | `fs/github/pulls.rs:74-82` | PR grande (406) falha sem fallback |
+| R3-09 | P2 | confirmado | **corrigindo** | `fs/github/pulls.rs:74-82` | PR grande (406) falha sem fallback |
 | R3-10 | P3 | confirmado | backlog | `gitlab/merge_requests.rs:167-180` | Contagem de diff ignora linhas `++`/`--` dentro do hunk |
 | R3-11 | P3 | confirmado | backlog | `gitlab/commands.rs:29-37` e pares | Status “conectado” só pela presença do token |
 | R3-12 | P3 | confirmado | backlog | `gitlab/config.rs:46-53` e pares | Token escrito sem temp+rename; leitura concorrente vê vazio |
@@ -92,10 +92,10 @@ backlog) e o commit correspondente quando fechado.
 | ID | Sev. | Confiança | Status | Local | Defeito |
 | --- | --- | --- | --- | --- | --- |
 | F2-01 | P1 | confirmado | **corrigido** (`6ca421b`) | `HtmlFilePreview.tsx:94-118`, `htmlPreview.ts:37-75` | HTML não confiável abre URL externa sozinho via `postMessage` |
-| F2-02 | P2 | confirmado | confirmado | `chatBackground/config.ts:346-372` | Reset/quantidade 0 do tint volta ao reabrir |
-| F2-03 | P2 | confirmado | confirmado | `chatBackground/profiles.ts:170-200` | Criar/renomear perfil “funciona” mas não persiste |
-| F2-04 | P2 | confirmado | **corrigindo** | `chatBackground/legacy.ts:15-41` | Migração apaga chaves antigas sem converter imagem/efeito |
-| F2-05 | P2 | confirmado | confirmado | `chatBackground/config.ts:334-343` | Falha de `localStorage` é ignorada; config some no restart |
+| F2-02 | P2 | confirmado | **corrigindo** | `chatBackground/config.ts:346-372` | Reset/quantidade 0 do tint volta ao reabrir |
+| F2-03 | P2 | confirmado | **corrigindo** | `chatBackground/profiles.ts:170-200` | Criar/renomear perfil “funciona” mas não persiste |
+| F2-04 | P2 | confirmado | **corrigido** (`25a216a`) | `chatBackground/legacy.ts:15-41` | Migração apaga chaves antigas sem converter imagem/efeito |
+| F2-05 | P2 | confirmado | **corrigindo** | `chatBackground/config.ts:334-343` | Falha de `localStorage` é ignorada; config some no restart |
 | F2-06 | P2 | confirmado | confirmado | `HtmlFilePreview.tsx:55-80` | Preview HTML re-prepara a cada tecla mesmo invisível |
 | F2-07 | P2 | confirmado | **corrigido** (`64bd9b4`) | `sessions/data/linkPreview.ts:31-35,116-137` | `trimUrlPunctuation` é O(n²) e congela o render |
 | F2-08 | P2 | confirmado | **corrigido** (`18c2602`) | `workspace/model/tabKeys.ts:64-124` | `Ctrl+1…8` falha em layouts que exigem Shift (AZERTY) |
@@ -125,6 +125,7 @@ backlog) e o commit correspondente quando fechado.
 | R1-05 | `462e1b0` | cargo test autostart 14, fmt, clippy |
 | R3-08 | `7da36b6` | cargo test mcp 29, fmt, clippy |
 | R1-06 | `5434215` | cargo test app_paths 8, forges, fmt, clippy |
+| F2-04 | `25a216a` | 104 testes chatBackground, 324 settings, eslint, boundaries |
 | R3-05 | `b002a46` | cargo test work_item_http 8, cargo test 831, fmt, clippy |
 
 ## Fila P2 confirmada
