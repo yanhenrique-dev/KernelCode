@@ -306,3 +306,18 @@ Próxima fila — Onda 10: `githubTasks.ts` (1.431), `editorGit.ts` (1.396), `Au
 Gate: `check:all` verde (626 arquivos / 5.017 testes; Rust 789; browser 6/6; boundaries 24/24).
 
 Próxima fila — Onda 11: `InboxView.tsx` (1.289), `agentApp.ts` (1.289), `GitChangesPanel.tsx` (1.252), `preview.ts` (1.234), `AppearancePage.tsx` (1.214) e `automations.rs` (1.323). Depois: `AgentMarkdown` (1.202), `NotesView` (1.169), `mcp.rs` (1.315), `discord_presence.rs` (1.290) e `worktrees.rs` (1.221).
+
+### Onda 11
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `InboxView.tsx` | 1.289 | **369** + 7 módulos | `da46182` |
+| `agentApp.ts` | 1.289 | **77** + 8 módulos | `dce0827` |
+| `GitChangesPanel.tsx` | 1.252 | **175** + 9 módulos | `c7c93da` |
+| `preview.ts` | 1.234 | **44** + 6 módulos | `4fb486d` |
+| `AppearancePage.tsx` | 1.214 | **42** + 9 módulos | `795b5f3` |
+| `automations.rs` | 1.323 | **32** + 6 módulos | `4aca66a` |
+
+Gate: `check:all` verde (626 arquivos / 5.017 testes; Rust 789; browser 6/6; boundaries 24/24).
+
+Próxima fila — Onda 12: `AgentMarkdown.tsx` (1.202), `NotesView.tsx` (1.169), `mcp.rs` (1.315), `discord_presence.rs` (1.290), `worktrees.rs` (1.221) e `fs/files.rs` (1.133). Depois: `UnifiedDiffView` (1.021), `InboxComments` (903) e `pty.rs` (1.051).
