@@ -411,3 +411,18 @@ Próxima fila — Onda 17: `search.rs` (792), `window.rs` (742), `resources.rs` 
 Gate: `check:all` verde (627 arquivos / 5.021 testes; Rust 789; browser 6/6; boundaries 24/24).
 
 Próxima fila — Onda 18: `GitHistoryGraph.tsx` (678), `ConnectionsSettings.tsx` (676), `shellIntent.ts` (667), `ResourcePressureNotice.tsx` (666), `ChatBackgroundImageControls.tsx` (660) e `reminders.rs` (649).
+
+### Onda 18
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `GitHistoryGraph.tsx` | 678 | **152** + 4 módulos | `d9c4e70` |
+| `ConnectionsSettings.tsx` | 676 | **372** + 5 módulos | `9c003d1` |
+| `shellIntent.ts` | 667 | **96** + 4 módulos | `6e4ac9a` |
+| `ResourcePressureNotice.tsx` | 666 | **102** + 10 módulos | `97515f9` |
+| `ChatBackgroundImageControls.tsx` | 660 | **219** + 2 módulos | `5cae9c9` |
+| `reminders.rs` | 649 | **35** + 5 módulos | `3d5fa8c` |
+
+Gate: `check:all` verde (627 arquivos / 5.021 testes; Rust 789; browser 6/6; boundaries 24/24).
+
+Próxima fila — Onda 19 (fechamento dos hotspots > 600): `WorkspacePicker.tsx` (659), `MonoProjectCommit.tsx` (656), `SidebarProjectRail.tsx` (644), `GeneralPage.tsx` (643), `link_preview.rs` (602) e `checkpoint/store.rs` (567). `lib.rs` (626) permanece como raiz de módulos/`generate_handler`.
