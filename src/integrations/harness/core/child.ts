@@ -1,331 +1,54 @@
 import { invokeCommand } from "../../../platform/tauri/commands";
-import { invoke as tauriInvoke } from "../../../platform/tauri/invoke";
-import {
-  listen as tauriListen,
-  type UnlistenFn,
-} from "../../../platform/tauri/events";
 import {
   runtimeProviderBinaryPath,
   type ConfigurableBinaryProvider,
 } from "../../../features/providers/data/providerBinaryPaths";
 import { harnessMessage } from "./messages";
-import { TAURI_EVENTS } from "../../../shared/lib/tauriEvents";
+import {
+  hasChildBackend,
+  installChildBackend,
+  invokeChild,
+  type ChildBackend,
+} from "./childBackend";
+import { disposeHarnessBridge, hasChildBridgeActivity } from "./childBridge";
+import {
+  clearChildEventState,
+  exitHandlers,
+  livePid,
+  ownedChildren,
+  pendingExit,
+  unwatchChild,
+} from "./childEvents";
 
-/** Process I/O is supplied by the desktop or a headless host. Provider
- * protocols never need to know which process owns their children. */
-export interface ChildBackend {
-  invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
-  listen<T>(
-    event: string,
-    handler: (event: { payload: T }) => void,
-  ): Promise<UnlistenFn>;
-}
-
-let backend: ChildBackend | undefined;
+export type { ChildBackend } from "./childBackend";
+export { readHarnessTextFile } from "./childBackend";
+export {
+  acquireHarnessBridge,
+  startHarnessBridge,
+} from "./childBridge";
+export {
+  bindOpenCodeService,
+  closeHarnessSse,
+  harnessHttp,
+  openHarnessSse,
+} from "./childService";
+export {
+  isCurrentChildExit,
+  unwatchChild,
+  unwatchSse,
+  watchChild,
+  watchSse,
+  type SseEndContext,
+} from "./childEvents";
 
 export function configureChildBackend(next: ChildBackend): void {
-  if (bridge || users)
+  if (hasChildBridgeActivity())
     throw new Error(harnessMessage("harness.child_backend_unconfigured"));
-  backend = next;
+  installChildBackend(next);
 }
 
 export function hasHeadlessChildBackend(): boolean {
-  return backend !== undefined;
-}
-
-/** Provider-owned transcript files are read on the machine running the child. */
-export function readHarnessTextFile(path: string): Promise<string> {
-  return invoke<string>(backend ? "harness_read_text_file" : "read_text_file", {
-    path,
-  });
-}
-
-function invoke<T>(
-  command: string,
-  args?: Record<string, unknown>,
-): Promise<T> {
-  return backend
-    ? backend.invoke<T>(command, args)
-    : tauriInvoke<T>(command, args);
-}
-
-function listen<T>(
-  event: string,
-  handler: (event: { payload: T }) => void,
-): Promise<UnlistenFn> {
-  return backend ? backend.listen(event, handler) : tauriListen(event, handler);
-}
-
-type LinePayload = { sessionId: string; line: string };
-// The desktop batches a frame's stdout lines and SSE events into one event;
-// the remote host still sends them one at a time.
-type LinesPayload = LinePayload | { sessionId: string; lines: string[] };
-type ExitPayload = { sessionId: string; code: number | null; pid?: number };
-type SsePayload =
-  { sessionId: string; data: string } | { sessionId: string; events: string[] };
-type SseEndPayload = {
-  sessionId: string;
-  error?: string | null;
-  /** Frames the stream could not hand over; a nonzero count means data loss. */
-  dropped?: number | null;
-};
-
-type LineHandler = (line: string) => void;
-type ExitHandler = (code: number | null) => void;
-type SseHandler = (data: string) => void;
-/** Why a stream ended: an error, dropped frames, or a clean close. */
-export type SseEndContext = {
-  error?: string;
-  dropped?: number;
-};
-type SseEndHandler = (context?: SseEndContext) => void;
-
-const lineHandlers = new Map<string, LineHandler>();
-const exitHandlers = new Map<string, ExitHandler>();
-const lineBuffer = new Map<string, string[]>();
-const stderrHandlers = new Map<string, LineHandler>();
-const sseHandlers = new Map<string, SseHandler>();
-const sseEndHandlers = new Map<string, SseEndHandler>();
-const sseBuffer = new Map<string, string[]>();
-// Output is broadcast to every window. Only ids this window spawned or opened
-// may buffer while unwatched; anything else would be held until the bridge
-// is torn down, since nothing here ever watches or unwatches it.
-const ownedChildren = new Set<string>();
-const ownedSse = new Set<string>();
-const livePid = new Map<string, number>();
-const pendingExit = new Map<
-  string,
-  Array<{ code: number | null; pid: number }>
->();
-
-/** True when this exit belongs to the child we currently have spawned. */
-export function isCurrentChildExit(
-  expectedPid: number | undefined,
-  exitedPid: number | undefined,
-): boolean {
-  if (expectedPid == null || expectedPid <= 0) return false;
-  if (exitedPid == null || exitedPid <= 0) return false;
-  return exitedPid === expectedPid;
-}
-
-const MAX_BUFFERED = 1000;
-let bridge: Promise<UnlistenFn[]> | null = null;
-let bridgeAttempt: symbol | null = null;
-let users = 0;
-let teardownTimer: ReturnType<typeof setTimeout> | undefined;
-
-function pushBounded(
-  map: Map<string, string[]>,
-  sessionId: string,
-  item: string,
-) {
-  const queued = map.get(sessionId) ?? [];
-  queued.push(item);
-  if (queued.length > MAX_BUFFERED) {
-    queued.splice(0, queued.length - MAX_BUFFERED);
-  }
-  map.set(sessionId, queued);
-}
-
-function ensureBridge() {
-  if (bridge) return;
-  let failed = false;
-  const installed: UnlistenFn[] = [];
-  const register = (pending: Promise<UnlistenFn>) =>
-    pending.then((unlisten) => {
-      if (failed) {
-        unlisten();
-        return () => undefined;
-      }
-      installed.push(unlisten);
-      return unlisten;
-    });
-  const attempt = Symbol("bridge-installation");
-  bridgeAttempt = attempt;
-  const installation = Promise.all([
-    register(
-      listen<LinesPayload>(TAURI_EVENTS.HARNESS_STDOUT, (event) => {
-        const { payload } = event;
-        const { sessionId } = payload;
-        const lines = "lines" in payload ? payload.lines : [payload.line];
-        for (const line of lines) {
-          // A handler may detach mid-batch; later lines follow the old path.
-          const handler = lineHandlers.get(sessionId);
-          if (handler) handler(line);
-          else if (ownedChildren.has(sessionId)) {
-            pushBounded(lineBuffer, sessionId, line);
-          }
-        }
-      }),
-    ),
-    register(
-      listen<LinePayload>(TAURI_EVENTS.HARNESS_STDERR, (event) => {
-        const { sessionId, line } = event.payload;
-        stderrHandlers.get(sessionId)?.(line);
-      }),
-    ),
-    register(
-      listen<ExitPayload>(TAURI_EVENTS.HARNESS_EXIT, (event) => {
-        const { sessionId, code, pid } = event.payload;
-        const handler = exitHandlers.get(sessionId);
-        if (!handler || pid == null || pid <= 0) return;
-        const currentPid = livePid.get(sessionId);
-        if (isCurrentChildExit(currentPid, pid)) {
-          livePid.delete(sessionId);
-          handler(code);
-          return;
-        }
-        if (currentPid != null) return;
-        const exits = pendingExit.get(sessionId) ?? [];
-        exits.push({ code, pid });
-        if (exits.length > 8) exits.splice(0, exits.length - 8);
-        pendingExit.set(sessionId, exits);
-      }),
-    ),
-    register(
-      listen<SsePayload>(TAURI_EVENTS.HARNESS_SSE, (event) => {
-        const { payload } = event;
-        const { sessionId } = payload;
-        const events = "events" in payload ? payload.events : [payload.data];
-        for (const data of events) {
-          const handler = sseHandlers.get(sessionId);
-          if (handler) handler(data);
-          else if (ownedSse.has(sessionId)) {
-            pushBounded(sseBuffer, sessionId, data);
-          }
-        }
-      }),
-    ),
-    register(
-      listen<SseEndPayload>(TAURI_EVENTS.HARNESS_SSE_END, (event) => {
-        const { sessionId, error, dropped } = event.payload;
-        sseEndHandlers.get(sessionId)?.({
-          ...(error ? { error } : {}),
-          ...(dropped ? { dropped } : {}),
-        });
-      }),
-    ),
-  ]).catch((error: unknown) => {
-    failed = true;
-    installed.splice(0).forEach((unlisten) => unlisten());
-    if (bridgeAttempt === attempt) {
-      bridge = null;
-      bridgeAttempt = null;
-    }
-    throw error;
-  });
-  void installation.catch(() => undefined);
-  bridge = installation;
-}
-
-function teardownBridge() {
-  const pending = bridge;
-  bridge = null;
-  bridgeAttempt = null;
-  lineHandlers.clear();
-  exitHandlers.clear();
-  lineBuffer.clear();
-  stderrHandlers.clear();
-  sseHandlers.clear();
-  sseEndHandlers.clear();
-  sseBuffer.clear();
-  ownedChildren.clear();
-  ownedSse.clear();
-  livePid.clear();
-  pendingExit.clear();
-  void pending?.then((fns) => fns.forEach((fn) => fn())).catch(() => undefined);
-}
-
-export function startHarnessBridge(): () => void {
-  users += 1;
-  if (teardownTimer) {
-    clearTimeout(teardownTimer);
-    teardownTimer = undefined;
-  }
-  ensureBridge();
-  let released = false;
-  return () => {
-    // Consumers may share one bridge and clean up more than once; a second
-    // release must not tear it down under a consumer that still uses it.
-    if (released) return;
-    released = true;
-    users -= 1;
-    if (users > 0) return;
-    users = 0;
-    teardownTimer = setTimeout(() => {
-      teardownTimer = undefined;
-      if (users === 0) teardownBridge();
-    }, 0);
-  };
-}
-
-export async function acquireHarnessBridge(): Promise<() => void> {
-  const release = startHarnessBridge();
-  const installation = bridge;
-  try {
-    await installation;
-    return release;
-  } catch (error) {
-    release();
-    throw error;
-  }
-}
-
-if (import.meta.hot) {
-  import.meta.hot.dispose(() => {
-    users = 0;
-    if (teardownTimer) {
-      clearTimeout(teardownTimer);
-      teardownTimer = undefined;
-    }
-    teardownBridge();
-  });
-}
-
-export function watchChild(
-  sessionId: string,
-  onLine: LineHandler,
-  onExit: ExitHandler,
-  onStderr?: LineHandler,
-): void {
-  const queued = lineBuffer.get(sessionId);
-  lineBuffer.delete(sessionId);
-  lineHandlers.set(sessionId, onLine);
-  exitHandlers.set(sessionId, onExit);
-  // Re-watching without a stderr handler must not keep the previous one alive.
-  if (onStderr) stderrHandlers.set(sessionId, onStderr);
-  else stderrHandlers.delete(sessionId);
-  if (queued) queued.forEach(onLine);
-}
-
-export function unwatchChild(sessionId: string): void {
-  lineHandlers.delete(sessionId);
-  exitHandlers.delete(sessionId);
-  lineBuffer.delete(sessionId);
-  ownedChildren.delete(sessionId);
-  stderrHandlers.delete(sessionId);
-  pendingExit.delete(sessionId);
-}
-
-export function watchSse(
-  sessionId: string,
-  onData: SseHandler,
-  onEnd?: SseEndHandler,
-): void {
-  const queued = sseBuffer.get(sessionId);
-  sseBuffer.delete(sessionId);
-  sseHandlers.set(sessionId, onData);
-  // The end callback belongs to the watcher that supplied it.
-  if (onEnd) sseEndHandlers.set(sessionId, onEnd);
-  else sseEndHandlers.delete(sessionId);
-  if (queued) queued.forEach(onData);
-}
-
-export function unwatchSse(sessionId: string): void {
-  sseHandlers.delete(sessionId);
-  sseEndHandlers.delete(sessionId);
-  sseBuffer.delete(sessionId);
-  ownedSse.delete(sessionId);
+  return hasChildBackend();
 }
 
 export async function spawnChild(
@@ -342,7 +65,7 @@ export async function spawnChild(
   const binaryPath = binaryProvider
     ? runtimeProviderBinaryPath(binaryProvider)
     : undefined;
-  const pid = await invoke<number>("harness_spawn", {
+  const pid = await invokeChild<number>("harness_spawn", {
     sessionId,
     command,
     args,
@@ -362,7 +85,7 @@ export async function spawnChild(
 }
 
 export function writeChild(sessionId: string, line: string): Promise<void> {
-  return invoke("harness_write", { sessionId, line });
+  return invokeChild("harness_write", { sessionId, line });
 }
 
 export function killChild(sessionId: string): Promise<void> {
@@ -373,18 +96,8 @@ export function killChild(sessionId: string): Promise<void> {
 }
 
 export function killAllChildren(): Promise<void> {
-  lineHandlers.clear();
-  exitHandlers.clear();
-  lineBuffer.clear();
-  stderrHandlers.clear();
-  sseHandlers.clear();
-  sseEndHandlers.clear();
-  sseBuffer.clear();
-  ownedChildren.clear();
-  ownedSse.clear();
-  livePid.clear();
-  pendingExit.clear();
-  return invoke("harness_kill_all");
+  clearChildEventState();
+  return invokeChild("harness_kill_all");
 }
 
 type ResolvedHarnessBinary = { path: string; args?: string[] };
@@ -406,7 +119,7 @@ async function resolveHarnessBinaryNow(
       ? runtimeProviderBinaryPath(provider)
       : binaryPath?.trim();
   if (configuredPath) {
-    return invoke("harness_resolve_configured", {
+    return invokeChild("harness_resolve_configured", {
       provider,
       binaryPath: configuredPath,
     });
@@ -414,7 +127,7 @@ async function resolveHarnessBinaryNow(
   const command: Record<ConfigurableBinaryProvider, string> = {
     opencode: "harness_resolve_opencode",
   };
-  return invoke(command[provider]);
+  return invokeChild(command[provider]);
 }
 
 function resolveHarnessBinary(
@@ -439,51 +152,6 @@ export function resolveOpenCodeBinary(
   binaryPath?: string | null,
 ): Promise<{ path: string }> {
   return resolveHarnessBinary("opencode", binaryPath);
-}
-
-export function harnessHttp(input: {
-  url: string;
-  method: string;
-  headers?: Record<string, string>;
-  body?: string;
-  timeoutMs?: number;
-  /** Let Rust attach the bound OpenCode service credential. */
-  opencodeAuth?: boolean;
-}): Promise<{ status: number; body: string }> {
-  return invoke("harness_http", input);
-}
-
-export function openHarnessSse(
-  sessionId: string,
-  url: string,
-  headers?: Record<string, string>,
-  opencodeAuth?: boolean,
-): Promise<void> {
-  ownedSse.add(sessionId);
-  return invoke("harness_sse_open", {
-    sessionId,
-    url,
-    headers,
-    opencodeAuth,
-  });
-}
-
-/**
- * Hand the OpenCode service credential to Rust, keyed by the service origin.
- * The renderer never receives the secret; `harnessHttp` and `openHarnessSse`
- * attach it when called with `opencodeAuth`.
- */
-export function bindOpenCodeService(input: {
-  url: string;
-  binaryPath: string;
-  cwd?: string;
-}): Promise<void> {
-  return invoke("harness_bind_opencode_service", input);
-}
-
-export function closeHarnessSse(sessionId: string): Promise<void> {
-  unwatchSse(sessionId);
-  return invoke("harness_sse_close", { sessionId });
 }
 
 export type HarnessBinaryInspection = {
@@ -527,7 +195,7 @@ export async function updateHarnessCli(
   provider: ConfigurableBinaryProvider,
 ): Promise<void> {
   const resolved = await resolveHarnessBinary(provider);
-  await invoke("harness_update", {
+  await invokeChild("harness_update", {
     command: resolved.path,
     binaryProvider: provider,
     binaryPath: runtimeProviderBinaryPath(provider),
@@ -545,11 +213,15 @@ export function execChild(
     binaryPathOverride === undefined && binaryProvider
       ? runtimeProviderBinaryPath(binaryProvider)
       : binaryPathOverride;
-  return invoke("harness_exec", {
+  return invokeChild("harness_exec", {
     command,
     args,
     cwd,
     binaryProvider,
     binaryPath,
   });
+}
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(disposeHarnessBridge);
 }
