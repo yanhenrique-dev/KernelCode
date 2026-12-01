@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHAT_BACKGROUND_CONFIG_KEY } from "./config";
 import {
   loadGlobalChatBackground,
@@ -18,16 +18,112 @@ const OLD = {
   effect: "kernelcode.newThreadBackgroundEffect",
 } as const;
 
-afterEach(() => localStorage.clear());
+type OldValues = Record<keyof typeof OLD, string>;
 
-function seedOldKeys() {
-  for (const [key, value] of Object.entries(OLD)) {
-    localStorage.setItem(key, value === OLD.effect ? "ascii" : "0.2");
+const OLD_VALUES: OldValues = {
+  path: "/tmp/bg.png",
+  opacity: "0.2",
+  emptyOpacity: "0.3",
+  sessionOpacity: "0.4",
+  scope: "empty",
+  fade: "0.8",
+  effect: "ascii",
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+function seedOldKeys(values: Partial<OldValues> = OLD_VALUES) {
+  for (const name of Object.keys(OLD) as (keyof typeof OLD)[]) {
+    const value = values[name];
+    if (value !== undefined) localStorage.setItem(OLD[name], value);
+  }
+}
+
+function expectOldKeysRemoved() {
+  for (const key of Object.values(OLD)) {
+    expect(localStorage.getItem(key)).toBeNull();
+  }
+}
+
+function expectOldKeysKept() {
+  for (const key of Object.values(OLD)) {
+    expect(localStorage.getItem(key)).not.toBeNull();
   }
 }
 
 describe("chat background document", () => {
-  it("ignores the old keys and removes them on read", () => {
+  it("migrates the old keys into a v1 document before removing them", () => {
+    seedOldKeys();
+    const loaded = loadGlobalChatBackground();
+    expect(loaded.status).toBe("ok");
+    expect(loaded.config).toEqual({
+      v: 1,
+      source: { kind: "image", path: "/tmp/bg.png" },
+      opacity: { empty: 0.3, session: 0.4 },
+      scope: "empty",
+      fade: 0.8,
+      effect: "ascii",
+    });
+    expect(
+      JSON.parse(localStorage.getItem(CHAT_BACKGROUND_CONFIG_KEY) ?? ""),
+    ).toEqual(loaded.config);
+    expectOldKeysRemoved();
+  });
+
+  it("uses the old global opacity for both scopes when specific keys are absent", () => {
+    seedOldKeys({ path: "/tmp/bg.png", opacity: "0.2" });
+    const loaded = loadGlobalChatBackground();
+    expect(loaded.config.opacity).toEqual({ empty: 0.2, session: 0.2 });
+    expectOldKeysRemoved();
+  });
+
+  it("keeps the old keys when the migrated document cannot be written", () => {
+    seedOldKeys();
+    const originalSetItem = localStorage.setItem.bind(localStorage);
+    vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (key === CHAT_BACKGROUND_CONFIG_KEY) {
+        throw new Error("quota exceeded");
+      }
+      originalSetItem(key, value);
+    });
+
+    const loaded = loadGlobalChatBackground();
+    expect(loaded.status).toBe("ok");
+    expect(loaded.config).toMatchObject({
+      source: { kind: "image", path: "/tmp/bg.png" },
+      opacity: { empty: 0.3, session: 0.4 },
+      scope: "empty",
+      fade: 0.8,
+      effect: "ascii",
+    });
+    expect(localStorage.getItem(CHAT_BACKGROUND_CONFIG_KEY)).toBeNull();
+    expectOldKeysKept();
+  });
+
+  it("drops invalid old values instead of failing the migration", () => {
+    seedOldKeys({
+      ...OLD_VALUES,
+      fade: "abc",
+      scope: "nope",
+      effect: "nope",
+    });
+    const loaded = loadGlobalChatBackground();
+    expect(loaded.status).toBe("ok");
+    expect(loaded.config).toEqual({
+      v: 1,
+      source: { kind: "image", path: "/tmp/bg.png" },
+      opacity: { empty: 0.3, session: 0.4 },
+    });
+    expect(
+      JSON.parse(localStorage.getItem(CHAT_BACKGROUND_CONFIG_KEY) ?? ""),
+    ).toEqual(loaded.config);
+    expectOldKeysRemoved();
+  });
+
+  it("lets the canonical document win over the old keys", () => {
     seedOldKeys();
     localStorage.setItem(
       CHAT_BACKGROUND_CONFIG_KEY,
@@ -36,18 +132,12 @@ describe("chat background document", () => {
     const loaded = loadGlobalChatBackground();
     expect(loaded.config.effect).toBe("dither");
     expect(loaded.config.source).toEqual({ kind: "none" });
-    for (const key of Object.values(OLD)) {
-      expect(localStorage.getItem(key)).toBeNull();
-    }
+    expectOldKeysRemoved();
   });
 
   it("uses the empty document when no canonical config exists", () => {
-    seedOldKeys();
     expect(loadGlobalChatBackground().config).toEqual({ v: 1 });
     expect(loadGlobalChatBackground().status).toBe("missing");
-    for (const key of Object.values(OLD)) {
-      expect(localStorage.getItem(key)).toBeNull();
-    }
   });
 
   it("merges a change into the canonical config", () => {
