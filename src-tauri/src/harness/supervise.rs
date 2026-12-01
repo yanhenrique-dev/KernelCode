@@ -1,9 +1,9 @@
 use super::{
-    expand_home, is_resolved_harness_binary, mpsc, prepare_child, run_output_batcher,
-    spawn_managed, terminate, thread, AppError, AppHandle, AppResult, Arc, BufRead, BufReader,
-    Command, Emitter, HarnessExit, HarnessHost, HarnessLine, HarnessLines, LiveChild, Manager,
-    Mutex, State, Stdio, Write, EXIT_EVENT, OUTPUT_DRAIN_WAIT, SPAWN_CANCELLED, STDERR_EVENT,
-    STDOUT_EVENT,
+    expand_home, is_resolved_harness_binary, mpsc, oversized_line_marker, prepare_child,
+    pump_lines, run_output_batcher, spawn_managed, terminate, thread, AppError, AppHandle,
+    AppResult, Arc, BufReader, Command, Emitter, HarnessExit, HarnessHost, HarnessLine,
+    HarnessLines, LiveChild, Manager, Mutex, State, Stdio, Write, EXIT_EVENT, OUTPUT_DRAIN_WAIT,
+    SPAWN_CANCELLED, STDERR_EVENT, STDOUT_EVENT,
 };
 
 /// A child that prints faster than the renderer can consume must apply
@@ -11,6 +11,18 @@ use super::{
 /// once this many lines are pending; it still sees the kill because killing
 /// does not need the stdout pipe or the batcher's mutex.
 const OUTPUT_QUEUE_CAP: usize = 1024;
+
+/// One stdout line can be a whole JSON event or tool result, but it must not
+/// be unbounded. This matches the cap the same transport already applies to
+/// an SSE frame (`SSE_FRAME_MAX_BYTES`) and to captured CLI output
+/// (`EXEC_OUTPUT_MAX_BYTES`); a larger line is drained and replaced by a
+/// visible marker instead of being buffered whole.
+const HARNESS_STDOUT_LINE_MAX_BYTES: usize = 1 << 20;
+
+/// Stderr is diagnostic text, not protocol payload. 64 KiB matches the MCP
+/// stderr excerpt cap; a longer line is drained and replaced by a marker that
+/// the user can see.
+const HARNESS_STDERR_LINE_MAX_BYTES: usize = 64 * 1024;
 
 /// Hands `emit` batches of the items sent on the returned channel. After an
 /// idle stretch the first item goes out at once; a burst then waits out the
@@ -127,28 +139,35 @@ pub(crate) fn harness_spawn(
             },
         );
     });
+    let stdout_marker = oversized_line_marker("stdout", HARNESS_STDOUT_LINE_MAX_BYTES);
     thread::spawn(move || {
-        for line in BufReader::new(stdout).lines() {
-            let Ok(line) = line else { break };
-            if stdout_tx.send(line).is_err() {
-                break;
-            }
-        }
+        pump_lines(
+            BufReader::new(stdout),
+            HARNESS_STDOUT_LINE_MAX_BYTES,
+            &stdout_marker,
+            |line| stdout_tx.send(line).is_ok(),
+        );
     });
 
     let stderr_app = app.clone();
     let stderr_id = session_id.clone();
+    let stderr_marker = oversized_line_marker("stderr", HARNESS_STDERR_LINE_MAX_BYTES);
     thread::spawn(move || {
-        for line in BufReader::new(stderr).lines() {
-            let Ok(line) = line else { break };
-            let _ = stderr_app.emit(
-                STDERR_EVENT,
-                HarnessLine {
-                    session_id: stderr_id.clone(),
-                    line,
-                },
-            );
-        }
+        pump_lines(
+            BufReader::new(stderr),
+            HARNESS_STDERR_LINE_MAX_BYTES,
+            &stderr_marker,
+            |line| {
+                let _ = stderr_app.emit(
+                    STDERR_EVENT,
+                    HarnessLine {
+                        session_id: stderr_id.clone(),
+                        line,
+                    },
+                );
+                true
+            },
+        );
     });
 
     let wait_app = app.clone();

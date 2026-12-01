@@ -1,4 +1,5 @@
 use super::*;
+use std::io::{Cursor, Read};
 
 type Batches = Arc<Mutex<Vec<Vec<String>>>>;
 
@@ -207,4 +208,102 @@ fn sse_batcher_refuses_frames_past_its_cap() {
     let _ = gate_tx.send(());
     drop(tx);
     let _ = drained.recv_timeout(Duration::from_secs(5));
+}
+
+/// The pump is tested with a 1 KiB cap so the oversized cases stay instant.
+const TEST_LINE_MAX: usize = 1024;
+
+fn collect_pumped<R: BufRead>(reader: R, marker: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    pump_lines(reader, TEST_LINE_MAX, marker, |line| {
+        lines.push(line);
+        true
+    });
+    lines
+}
+
+#[test]
+fn pump_caps_an_unterminated_line_and_emits_one_marker() {
+    let marker = oversized_line_marker("stdout", TEST_LINE_MAX);
+    let input = vec![b'x'; 2 * 1024 * 1024];
+    let lines = collect_pumped(Cursor::new(input), &marker);
+    assert_eq!(lines, vec![marker.clone()]);
+    // A marker must never look like a protocol payload to a JSON parser.
+    assert!(serde_json::from_str::<serde_json::Value>(&lines[0]).is_err());
+    let emitted_bytes: usize = lines.iter().map(String::len).sum();
+    assert!(
+        emitted_bytes <= TEST_LINE_MAX + marker.len(),
+        "pump emitted {emitted_bytes} bytes past a {TEST_LINE_MAX}-byte cap"
+    );
+}
+
+#[test]
+fn pump_keeps_a_normal_line_intact_and_stops_at_eof() {
+    let marker = oversized_line_marker("stdout", TEST_LINE_MAX);
+    let lines = collect_pumped(Cursor::new(b"first\nsecond\r\nlast".as_slice()), &marker);
+    assert_eq!(
+        lines,
+        vec![
+            "first".to_string(),
+            "second".to_string(),
+            "last".to_string()
+        ]
+    );
+}
+
+#[test]
+fn pump_replaces_an_overlong_line_without_losing_the_next_one() {
+    let marker = oversized_line_marker("stderr", TEST_LINE_MAX);
+    let overlong = "x".repeat(TEST_LINE_MAX * 4);
+    let input = format!("before\n{overlong}\nafter\n");
+    let lines = collect_pumped(Cursor::new(input.into_bytes()), &marker);
+    assert_eq!(
+        lines,
+        vec!["before".to_string(), marker.clone(), "after".to_string()]
+    );
+}
+
+#[test]
+fn pump_stops_when_the_consumer_refuses_a_line() {
+    let marker = oversized_line_marker("stdout", TEST_LINE_MAX);
+    let mut seen = Vec::new();
+    pump_lines(
+        Cursor::new(b"one\ntwo\n".as_slice()),
+        TEST_LINE_MAX,
+        &marker,
+        |line| {
+            seen.push(line);
+            false
+        },
+    );
+    assert_eq!(seen, vec!["one".to_string()]);
+}
+
+#[test]
+fn pump_stops_on_a_read_timeout_instead_of_retrying() {
+    let marker = oversized_line_marker("stdout", TEST_LINE_MAX);
+    let lines = collect_pumped(
+        BufReader::new(TimeoutThenData {
+            timed_out: false,
+            data: b"after-timeout\n",
+            pos: 0,
+        }),
+        &marker,
+    );
+    assert!(lines.is_empty());
+}
+
+struct ReadFails;
+
+impl Read for ReadFails {
+    fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("read failed"))
+    }
+}
+
+#[test]
+fn pump_stops_on_a_read_failure() {
+    let marker = oversized_line_marker("stderr", TEST_LINE_MAX);
+    let lines = collect_pumped(BufReader::new(ReadFails), &marker);
+    assert!(lines.is_empty());
 }

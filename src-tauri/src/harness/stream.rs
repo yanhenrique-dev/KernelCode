@@ -77,6 +77,42 @@ fn strip_line_eol(mut line: Vec<u8>) -> Vec<u8> {
     line
 }
 
+/// Plain-text replacement for a line the bounded reader discarded. It is
+/// deliberately not JSON: a protocol parser rejects or logs it instead of
+/// acting on a truncated payload that a lax parser might still accept.
+pub(crate) fn oversized_line_marker(stream: &str, max: usize) -> String {
+    format!("[kernelcode] dropped a harness {stream} line at or over the {max}-byte limit")
+}
+
+/// Pumps `reader` until EOF, a read failure, a read timeout, or `emit` returns
+/// false. `read_bounded_line` drains an overlong line and reports `TooLong`
+/// without retaining it, so this pump never holds more than `max` bytes of a
+/// line; such a line is replaced by `oversized_marker`. A pipe used by the
+/// supervisor does not time out, so `TimedOut` ends the pump just as the old
+/// `lines()` loop stopped on the first read error.
+pub(crate) fn pump_lines<R: BufRead>(
+    mut reader: R,
+    max: usize,
+    oversized_marker: &str,
+    mut emit: impl FnMut(String) -> bool,
+) {
+    loop {
+        match read_bounded_line(&mut reader, max) {
+            BoundedLine::Line(bytes) => {
+                if !emit(String::from_utf8_lossy(&bytes).into_owned()) {
+                    break;
+                }
+            }
+            BoundedLine::TooLong => {
+                if !emit(oversized_marker.to_string()) {
+                    break;
+                }
+            }
+            BoundedLine::Eof | BoundedLine::Failed | BoundedLine::TimedOut => break,
+        }
+    }
+}
+
 /// `BufRead::lines()` allocates the entire line before returning, so a peer
 /// that never sends `\n` can grow a `String` without bound. Read at most `max`
 /// bytes into memory and drain the rest of an oversized line in place.
