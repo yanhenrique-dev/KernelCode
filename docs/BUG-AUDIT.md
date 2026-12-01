@@ -20,7 +20,7 @@ backlog) e o commit correspondente quando fechado.
 | --- | --- | --- | --- | --- | --- |
 | R2-01 | P1 | confirmado | **corrigido** (`17db380`) | `pty/model.rs:112-130`, `pty/signals.rs:25-41` | Job em foreground que ignora HUP/TERM sobrevive ao quit; SIGKILL numa thread que morre com o app |
 | R2-02 | P2 | hipótese | hipótese | `pty/commands.rs:28-36`, `pty/spawn.rs:104` | Spawn/kill concorrente pode deixar shell antigo vivo e fd vazado |
-| R2-03 | P2 | confirmado | **corrigindo** | `harness/supervise.rs:130-152` | Linha de stdout sem limite de bytes pode esgotar a RAM |
+| R2-03 | P2 | confirmado | **corrigido** (`3b55295`) | `harness/supervise.rs:130-152` | Linha de stdout sem limite de bytes pode esgotar a RAM |
 | R2-04 | P2 | confirmado | **corrigido** (`5870e5b`) | `fs_watch.rs:74-81`, `useFileTreeWatcher.ts:116-119` | `stop` de uma janela derruba o watcher compartilhado da outra |
 | R2-05 | P2 | hipótese | **corrigido** (`5870e5b`) | `fs_watch.rs:74-108`, `lib.rs:578-594` | Watcher/pump sobrevive ao fechamento da janela |
 | R2-06 | P2 | confirmado | confirmado (cluster) | `fs_watch.rs:76-98` | Watcher não se re-arma após `rm -rf` e recriação do root |
@@ -118,6 +118,7 @@ backlog) e o commit correspondente quando fechado.
 | R1-01 | `3c9f2b9` | cargo test control 15, rustfmt, clippy |
 | R2-04, R2-05 | `5870e5b` | cargo test fs_watch 5, cargo test --lib 798, fmt, clippy |
 | R3-03 | `e068deb` | cargo test gitlab 13 + azure 27, cargo test 804, fmt, clippy |
+| R2-03 | `3b55295` | cargo test harness 77, fmt, clippy |
 
 ## Fila P2 confirmada
 
