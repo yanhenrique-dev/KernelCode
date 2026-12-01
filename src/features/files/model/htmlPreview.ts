@@ -25,25 +25,19 @@ export const HTML_PREVIEW_CSP = [
   "worker-src blob:",
 ].join("; ");
 
-const WEB_URL = /^https?:\/\//i;
 const THEME_VARIABLE = /^--[a-z0-9-]+$/;
 const CSP_META = `<meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_CSP}">`;
 
 /**
- * Runs first in the page. External links leave for the OS browser through the
- * app; the preview itself never navigates. `isTrusted` keeps a page script
- * from posting the message on its own, and the frame has to hold focus too.
+ * Runs first in the page. The preview never navigates: every link stays inert.
+ * A page script can post messages on its own, so no click handler here may
+ * hand a URL to the app.
  */
 const LINK_SCRIPT = `<script>(function(){
 document.addEventListener("click",function(event){
 var target=event.target;
 var anchor=target&&target.closest?target.closest("a[href]"):null;
-if(!anchor)return;
-var url;
-try{url=new URL(anchor.getAttribute("href"),document.baseURI);}catch(error){return;}
-if(url.protocol!=="http:"&&url.protocol!=="https:")return;
-event.preventDefault();
-if(event.isTrusted)parent.postMessage({type:"kernelcode:open-link",url:url.href},"*");
+if(anchor)event.preventDefault();
 },true);
 })();</script>`;
 
@@ -57,26 +51,9 @@ export function isHtmlPath(path: string): boolean {
 }
 
 /**
- * The URL a preview page asked to open, or `null` when the message is not a
- * link a reader just clicked. The page can post this message itself, so the
- * frame identity and focus decide, not the page's claim.
- */
-export function previewLinkUrl(
-  data: unknown,
-  sourceMatches: boolean,
-  frameHasFocus: boolean,
-): string | null {
-  if (!sourceMatches || !frameHasFocus) return null;
-  if (typeof data !== "object" || data === null) return null;
-  if (!("type" in data) || !("url" in data)) return null;
-  const { type, url } = data;
-  if (type !== "kernelcode:open-link" || typeof url !== "string") return null;
-  return WEB_URL.test(url) ? url : null;
-}
-
-/**
- * The file's own markup untouched, with the CSP, the app theme and the link
- * handler injected ahead of the page so nothing it runs can come before them.
+ * The file's own markup untouched, with the CSP, the app theme and the
+ * inert-link handler injected ahead of the page so nothing it runs can come
+ * before them.
  * The parser moves the injection into the head, which keeps it valid on
  * fragments and on pages whose first markup is a comment or a `<head>` inside
  * one.

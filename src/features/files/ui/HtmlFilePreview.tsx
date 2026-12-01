@@ -14,8 +14,7 @@ import {
   prepareHtmlPreview,
   releaseHtmlPreview,
 } from "../data/htmlPreviewFrame";
-import { openPreviewLink } from "../data/previewLink";
-import { buildHtmlPreviewDocument, previewLinkUrl } from "../model/htmlPreview";
+import { buildHtmlPreviewDocument } from "../model/htmlPreview";
 
 type Props = {
   path: string;
@@ -104,14 +103,7 @@ export function HtmlFilePreview({ path, source }: Props) {
       ) {
         postTheme();
         setReady(true);
-        return;
       }
-      const url = previewLinkUrl(
-        event.data,
-        true,
-        document.activeElement === frame,
-      );
-      if (url) openPreviewLink(url);
     };
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);

@@ -1,4 +1,3 @@
-import { openUrl } from "../../../platform/tauri/opener";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFrameTheme } from "../../../shared/ui/frameTheme";
 import { htmlArtifactUrl } from "../data/artifacts";
@@ -53,15 +52,6 @@ export function HtmlArtifactFrame({
         const height = (data as { height?: unknown }).height;
         if (typeof height === "number" && Number.isFinite(height))
           setContentHeight(Math.max(MIN_HEIGHT, Math.ceil(height)));
-      } else if (data.type === "kernelcode:open-link") {
-        const url = (data as { url?: unknown }).url;
-        // Only a link the reader just clicked: the frame holds focus then.
-        if (
-          typeof url === "string" &&
-          /^https?:\/\//i.test(url) &&
-          document.activeElement === frame
-        )
-          void openUrl(url).catch(() => undefined);
       }
     };
     window.addEventListener("message", receive);

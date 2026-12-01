@@ -127,7 +127,7 @@ describe("HtmlFilePreview", () => {
     });
   });
 
-  it("opens a link only from its own focused frame", async () => {
+  it("ignores the removed open-link message even from its own focused frame", async () => {
     inlinePreviews();
     const frame = await render(PAGE);
     frame.focus();
@@ -137,36 +137,15 @@ describe("HtmlFilePreview", () => {
       url: "https://example.com/x",
     });
 
-    expect(openUrl).toHaveBeenCalledExactlyOnceWith("https://example.com/x");
-  });
-
-  it("ignores a link message while the frame is not focused", async () => {
-    inlinePreviews();
-    const frame = await render(PAGE);
-    (document.activeElement as HTMLElement | null)?.blur();
-
-    sendFrom(frame, {
-      type: "kernelcode:open-link",
-      url: "https://example.com/x",
-    });
-
     expect(openUrl).not.toHaveBeenCalled();
   });
 
-  it("ignores a message from a different source", async () => {
-    inlinePreviews();
+  it("still marks the served frame ready from its own message", async () => {
     const frame = await render(PAGE);
-    frame.focus();
+    expect(frame.style.opacity).toBe("0");
 
-    act(() => {
-      window.dispatchEvent(
-        new MessageEvent("message", {
-          data: { type: "kernelcode:open-link", url: "https://example.com/x" },
-          source: window,
-        }),
-      );
-    });
+    sendFrom(frame, { type: "kernelcode:ready" });
 
-    expect(openUrl).not.toHaveBeenCalled();
+    expect(frame.style.opacity).toBe("1");
   });
 });

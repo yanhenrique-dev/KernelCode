@@ -3,7 +3,6 @@ import {
   HTML_PREVIEW_CSP,
   buildHtmlPreviewDocument,
   isHtmlPath,
-  previewLinkUrl,
 } from "./htmlPreview";
 
 const theme = {
@@ -122,35 +121,13 @@ describe("HTML preview document", () => {
     expect(page.match(/<\/style>/g)).toHaveLength(1);
   });
 
-  it("hands external links to the app", () => {
-    const page = buildHtmlPreviewDocument("<html><body></body></html>", theme);
-    expect(page).toContain("kernelcode:open-link");
-  });
-});
-
-describe("previewLinkUrl", () => {
-  const message = { type: "kernelcode:open-link", url: "https://example.com/x" };
-
-  it("accepts a web link from the focused frame", () => {
-    expect(previewLinkUrl(message, true, true)).toBe("https://example.com/x");
-  });
-
-  it("rejects a message from another frame", () => {
-    expect(previewLinkUrl(message, false, true)).toBeNull();
-  });
-
-  it("rejects a message while the frame is not focused", () => {
-    expect(previewLinkUrl(message, true, false)).toBeNull();
-  });
-
-  it.each([
-    ["a non-object", "https://example.com"],
-    ["a null payload", null],
-    ["another message", { type: "kernelcode:height", url: "https://example.com" }],
-    ["a non-string url", { type: "kernelcode:open-link", url: 42 }],
-    ["a javascript url", { type: "kernelcode:open-link", url: "javascript:alert(1)" }],
-    ["a file url", { type: "kernelcode:open-link", url: "file:///etc/passwd" }],
-  ])("rejects a payload with %s", (_name, payload) => {
-    expect(previewLinkUrl(payload, true, true)).toBeNull();
+  it("keeps links inert without a privileged open-link message", () => {
+    const page = buildHtmlPreviewDocument(
+      "<html><body><a href='https://example.com'>x</a></body></html>",
+      theme,
+    );
+    expect(page).toContain("preventDefault");
+    expect(page).not.toContain("postMessage");
+    expect(page).not.toContain("kernelcode:open-link");
   });
 });
