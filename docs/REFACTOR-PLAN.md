@@ -456,3 +456,18 @@ Próxima fila — Onda 20 (fechamento): `monoHabits.ts` (637), `useCliLaunch.ts`
 Gate: `check:all` verde (630 arquivos / 5.043 testes; Rust 789; browser 6/6; boundaries 24/24).
 
 Próxima fila — Onda 21 (última): `attachments.ts` (616), `skills.ts` (614), `SecondOpinionButton.tsx` (613), `MonoOverview.tsx` (613), `UserLinkPreview.tsx` (611) e `session_store/search.rs` (562).
+
+### Onda 21
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `attachments.ts` | 616 | **38** + 3 módulos | `e933924` |
+| `skills.ts` | 614 | **79** + 5 módulos | `cd05e49` |
+| `SecondOpinionButton.tsx` | 613 | **111** + 3 módulos | `5edf4a2` |
+| `MonoOverview.tsx` | 613 | **168** + 4 módulos e 1 teste | `5acf89a` |
+| `UserLinkPreview.tsx` | 611 | **27** + 5 módulos | `551121b` |
+| `TasksPane.tsx` | 611 | **177** + 3 módulos | `2c8e2e0` |
+
+Gate: `check:all` verde (631 arquivos / 5.046 testes; Rust 789; browser 6/6; boundaries 24/24).
+
+Próxima fila — Onda 22 (fechamento): `platform/tauri/fs.ts` (606) e `ProvidersPage.tsx` (603). Depois disso, nenhum módulo de produção fica acima de 600 linhas, exceto `lib.rs` (raiz de módulos/`generate_handler`).
