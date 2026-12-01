@@ -33,7 +33,10 @@
         "src/features/settings/ui/appearanceSettings.ts",
         "src/features/source-control/ui/SidebarWorktreeSwitcher.tsx",
         "src/features/automations/ui/**",
-        "src/features/files/ui/**"
+        "src/features/files/ui/**",
+        "src/features/inbox/ui/**",
+        "src/features/settings/ui/**",
+        "src/features/source-control/ui/**"
       ]
     },
     {
