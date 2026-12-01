@@ -36,7 +36,8 @@
         "src/features/files/ui/**",
         "src/features/inbox/ui/**",
         "src/features/settings/ui/**",
-        "src/features/source-control/ui/**"
+        "src/features/source-control/ui/**",
+        "src/features/notes/ui/**"
       ]
     },
     {
@@ -68,7 +69,8 @@
         "src/features/sessions/ui/Transcript*",
         "src/features/sessions/ui/AgentTranscript*",
         "src/features/sessions/ui/Composer*",
-        "src/features/sessions/hooks/**"
+        "src/features/sessions/hooks/**",
+        "src/features/sessions/ui/AgentMarkdown*"
       ]
     },
     {
