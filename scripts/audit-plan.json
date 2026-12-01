@@ -78,7 +78,9 @@
         "src/features/sessions/ui/Composer*",
         "src/features/sessions/hooks/**",
         "src/features/sessions/ui/AgentMarkdown*",
-        "src/features/sessions/ui/Btw*"
+        "src/features/sessions/ui/Btw*",
+        "src/features/sessions/ui/SecondOpinion*",
+        "src/features/sessions/ui/UserLink*"
       ]
     },
     {
