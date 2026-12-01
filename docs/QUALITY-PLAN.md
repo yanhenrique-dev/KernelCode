@@ -151,7 +151,7 @@ Rust: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warning
   R2-06 (watcher não se re-arma após `rm -rf`).
 - Hipóteses P2/P3 permanecem registradas em `docs/BUG-AUDIT.md`.
 
-### Onda 26 — lote A
+### Onda 26 — lotes A–C
 
 | Arquivo | Antes | Depois | Commit |
 | --- | ---: | ---: | --- |
@@ -159,5 +159,15 @@ Rust: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warning
 | `Popover.tsx` | 588 | **22** + 6 módulos | `0c3c2d4` |
 | `SearchableProjectPicker.tsx` | 597 | **115** + 5 módulos | `78b00c2` |
 | `ProfilesTab.tsx` | 595 | **118** + 4 módulos | `db5ca1a` |
+| `TabGroupMenu.tsx` | 584 | **159** + 6 módulos | `18cfa5e` |
+| `McpSettings.tsx` | 584 | **147** + 6 módulos | `95e77f5` |
+| `BinaryFileView.tsx` | 575 | **129** + 4 módulos | `c04c028` |
+| `TranscriptToolCall.tsx` | 573 | **9** + 5 módulos | `69ebda1` |
+| `SkillsPage.tsx` | 570 | **71** + 6 módulos | `7af7f0d` |
+| `MonoChangesView.tsx` | 562 | **151** + 3 módulos | `4964952` |
+| `ProjectBackgroundDialog.tsx` | 557 | **91** + 5 módulos | `e7f0f40` |
+| `child.ts` | 555 | **227** + 4 módulos | `dc2d391` |
 
-Gate: 640 arquivos / 5.104 testes; Rust 858; browser 6/6; boundaries 24/24.
+Gate: 650 arquivos / 5.162 testes; Rust 858; browser 6/6; boundaries 24/24.
+Próximo: lote D (`useWorkspaceTabLifecycle`, `PerformanceSection`,
+`userQuestion`, `BranchPicker`).
