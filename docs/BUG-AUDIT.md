@@ -58,12 +58,12 @@ backlog) e o commit correspondente quando fechado.
 | R1-01 | P1 | confirmado | **corrigido** (`3c9f2b9`) | `control/permissions.rs:86-101` | Symlink pendente no write scope escapa do checkout |
 | R1-02 | P2 | confirmado | **corrigido** (`8d5f00a`) | `session_store/upsert.rs:153-163` | Autosave de uma janela reverte metadados salvos em outra |
 | R1-03 | P2 | confirmado | **corrigido** (`8d5f00a`) | `session_store/records.rs:124-162` | Sessão apagada reaparece pelo autosave de outra janela |
-| R1-04 | P2 | confirmado | confirmado | `session_store/workspace.rs:24-39,192-214` | `in_flight` global: duas janelas apagam os refs uma da outra |
+| R1-04 | P2 | confirmado | **corrigido** (`aa94366`) | `session_store/workspace.rs:24-39,192-214` | `in_flight` global: duas janelas apagam os refs uma da outra |
 | R1-05 | P2 | confirmado | **corrigido** (`462e1b0`) | `autostart.rs:74-85,133-146` | `Hidden=true` é reescrito sem `Hidden` e volta a ligar |
 | R1-06 | P2 | confirmado | **corrigido** (`5434215`) | `app_paths.rs:63-82` | Token/config escrito direto: truncado ou parcial em corrida |
 | R1-07 | P2 | confirmado | confirmado | `control/commands.rs:108-112` | Falha ao publicar credencial de controle é engolida |
 | R1-08 | P2 | confirmado | **corrigido** (`cbc9d56`) | `session_store/records.rs`, `fs/files/assets.rs:193-211` | Delete de sessão apaga imagem de outra sessão |
-| R1-09 | P2 | confirmado | confirmado | `session_store/records.rs:36-38,203-207` | `git` roda sob o mutex do store e prende os autosaves |
+| R1-09 | P2 | confirmado | **corrigido** (`aa94366`) | `session_store/records.rs:36-38,203-207` | `git` roda sob o mutex do store e prende os autosaves |
 | R1-10 | P3 | confirmado | backlog | `control/transport.rs:47-56` | Backpressure descarta conexões sem resposta |
 | R1-11 | P3 | confirmado | backlog | `session_store/workspace.rs:99-108,147-160` | Scope de anexos não é revogado ao fechar a janela |
 | R1-12 | P3 | confirmado | backlog | `settings_file.rs:16-35` | JSON corrompido vira default e é sobrescrito sem aviso |
@@ -130,6 +130,7 @@ backlog) e o commit correspondente quando fechado.
 | F2-02, F2-03, F2-05 | `bfd813c` | 196 testes settings, 200 ampliados, eslint, boundaries |
 | R3-09 | `3ab73b8` | cargo test github 47, fmt, clippy |
 | R1-02, R1-03 | `8d5f00a` | cargo test session_store 87, cargo test 850, fmt, clippy |
+| R1-04, R1-09 | `aa94366` | cargo test session_store 95, cargo test 858, fmt, clippy |
 | R3-05 | `b002a46` | cargo test work_item_http 8, cargo test 831, fmt, clippy |
 
 ## Fila P2 confirmada
