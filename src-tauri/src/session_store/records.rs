@@ -1,5 +1,7 @@
 //! Session records: listing, reads, deletion and sidebar mutations.
 
+use std::collections::HashSet;
+
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -120,27 +122,54 @@ pub fn session_tool_detail(
         .map_err(AppError::from)
 }
 
+/// Images a session may delete: only those referenced by its own persisted
+/// transcript. The caller list arrives over IPC and may be stale or point at
+/// another session's files, so it is filtered instead of trusted.
+pub(super) fn session_image_paths_for_delete(
+    conn: &Connection,
+    session_id: &str,
+    record: Option<&SessionRecord>,
+    caller_paths: &[String],
+) -> AppResult<Vec<String>> {
+    let mut allowed: HashSet<String> = record
+        .map(|record| generated_image_paths(&record.blocks))
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    allowed.extend(
+        crate::mono_transcript::generated_image_paths(conn, session_id)
+            .map_err(|e| e.to_string())?,
+    );
+    let ignored = caller_paths
+        .iter()
+        .filter(|path| !allowed.contains(*path))
+        .count();
+    if ignored > 0 {
+        // The paths may belong to another session, so only the count is logged.
+        eprintln!(
+            "Ignoring {ignored} generated image path(s) not referenced by session {session_id}"
+        );
+    }
+    let mut paths: Vec<String> = allowed.into_iter().collect();
+    paths.sort_unstable();
+    Ok(paths)
+}
+
 #[tauri::command(async)]
 pub fn session_delete(
     app: AppHandle,
     store: State<'_, SessionStore>,
     session_id: String,
-    mut image_paths: Vec<String>,
+    image_paths: Vec<String>,
 ) -> AppResult<()> {
     validate_id(&session_id, "session")?;
     let conn = store.conn.lock().map_err(|_| "Session store is locked")?;
     // Reading the stored transcript is what discovers images that the caller
     // did not know about. Swallowing a read error here deleted the session
     // row while leaving those files behind forever, so fail closed instead.
-    let persisted_paths = get_session(&conn, &session_id)
-        .map_err(|e| e.to_string())?
-        .map(|record| generated_image_paths(&record.blocks))
-        .unwrap_or_default();
-    image_paths.extend(persisted_paths);
-    image_paths.extend(
-        crate::mono_transcript::generated_image_paths(&conn, &session_id)
-            .map_err(|e| e.to_string())?,
-    );
+    let record = get_session(&conn, &session_id).map_err(|e| e.to_string())?;
+    let image_paths =
+        session_image_paths_for_delete(&conn, &session_id, record.as_ref(), &image_paths)?;
     delete_session(&conn, &session_id).map_err(|e| e.to_string())?;
     drop(conn);
     if let Some(checkpoints) = app.try_state::<crate::checkpoint::CheckpointStore>() {

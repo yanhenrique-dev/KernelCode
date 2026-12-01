@@ -762,6 +762,98 @@ fn delete_removes_session() {
 }
 
 #[test]
+fn deleting_a_session_never_deletes_images_owned_by_another_session() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let conn = store.conn.lock().unwrap();
+    let root = std::env::temp_dir().join(format!(
+        "kernelcode-session-images-{}",
+        uuid::Uuid::new_v4()
+    ));
+    let images = root.join("generated-images");
+    std::fs::create_dir_all(&images).unwrap();
+    let root = root.canonicalize().unwrap();
+    let images = root.join("generated-images");
+    let image_a = images.join("a.png");
+    let image_b = images.join("b.png");
+    std::fs::write(&image_a, b"a").unwrap();
+    std::fs::write(&image_b, b"b").unwrap();
+    let path_a = image_a.to_string_lossy().into_owned();
+    let path_b = image_b.to_string_lossy().into_owned();
+
+    let mut session_a = sample("a", "/tmp/a", "A");
+    session_a.blocks = json!([
+        { "id": "image-a", "role": "image", "image": { "path": path_a } }
+    ]);
+    // Session B keeps its image only in the indexed transcript, so the delete
+    // path has to consult both sources before filtering the caller list.
+    let mut session_b = sample("b", "/tmp/a", "B");
+    session_b.blocks = json!([
+        { "id": "image-b", "role": "image", "image": { "path": path_b } }
+    ]);
+    upsert_session(&conn, &session_a).unwrap();
+    upsert_session(&conn, &session_b).unwrap();
+    crate::mono_transcript::migrate_transcript(&conn, "b").unwrap();
+
+    let record_b = get_session(&conn, "b").unwrap();
+    assert_eq!(
+        super::records::session_image_paths_for_delete(&conn, "b", record_b.as_ref(), &[]).unwrap(),
+        vec![path_b.clone()],
+        "the indexed transcript is a source of owned images"
+    );
+
+    let record_a = get_session(&conn, "a").unwrap();
+    let paths = super::records::session_image_paths_for_delete(
+        &conn,
+        "a",
+        record_a.as_ref(),
+        std::slice::from_ref(&path_b),
+    )
+    .unwrap();
+    delete_session(&conn, "a").unwrap();
+    crate::fs::delete_generated_images_in(&images, &paths).unwrap();
+
+    assert!(get_session(&conn, "a").unwrap().is_none());
+    assert!(get_session(&conn, "b").unwrap().is_some());
+    assert!(
+        !image_a.exists(),
+        "the deleted session's own image goes away"
+    );
+    assert!(image_b.exists(), "another session's image must survive");
+    assert_eq!(paths, vec![path_a.clone()]);
+
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn unknown_sessions_cannot_delete_generated_images() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let conn = store.conn.lock().unwrap();
+    let record = get_session(&conn, "missing").unwrap();
+    let paths = super::records::session_image_paths_for_delete(
+        &conn,
+        "missing",
+        record.as_ref(),
+        &["/tmp/generated-images/other-session.png".into()],
+    )
+    .unwrap();
+    assert!(paths.is_empty());
+}
+
+#[test]
+fn deleting_a_session_without_images_still_works() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let conn = store.conn.lock().unwrap();
+    upsert_session(&conn, &sample("plain", "/tmp/a", "Plain")).unwrap();
+    let record = get_session(&conn, "plain").unwrap();
+    let paths =
+        super::records::session_image_paths_for_delete(&conn, "plain", record.as_ref(), &[])
+            .unwrap();
+    assert!(paths.is_empty());
+    delete_session(&conn, "plain").unwrap();
+    assert!(get_session(&conn, "plain").unwrap().is_none());
+}
+
+#[test]
 fn deleting_a_lead_releases_current_and_earlier_workers() {
     let store = SessionStore::open_in_memory().unwrap();
     let conn = store.conn.lock().unwrap();

@@ -20,6 +20,8 @@ mod files;
 mod git;
 mod github;
 mod paths;
+#[cfg(test)]
+pub(crate) use files::delete_generated_images_in;
 pub(crate) use files::delete_generated_images_sync;
 pub use files::*;
 #[cfg(test)]

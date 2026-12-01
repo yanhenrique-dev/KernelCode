@@ -196,18 +196,41 @@ pub(crate) fn delete_generated_images_sync(app: &AppHandle, paths: &[String]) ->
         .join(GENERATED_IMAGE_DIR)
         .canonicalize()
         .map_err(|error| format!("Generated image directory is unavailable: {error}"))?;
+    delete_generated_images_in(&root, paths)
+}
+
+/// Deletes each path independently. One invalid entry must not keep the other
+/// images of a deleted session on disk, so failures are collected and returned
+/// as a summary after every path has been tried.
+pub(crate) fn delete_generated_images_in(root: &Path, paths: &[String]) -> AppResult<()> {
+    let mut failures = Vec::new();
     for path in paths {
-        let candidate = match PathBuf::from(path).canonicalize() {
-            Ok(candidate) => candidate,
-            Err(error) if error.kind() == ErrorKind::NotFound => continue,
-            Err(error) => return Err(error.to_string().into()),
-        };
-        if !candidate.starts_with(&root) || !candidate.is_file() {
-            return Err("Invalid generated image path".into());
+        if let Err(error) = delete_generated_image_in(root, path) {
+            failures.push(error);
         }
-        std::fs::remove_file(candidate).map_err(|error| error.to_string())?;
     }
-    Ok(())
+    if failures.is_empty() {
+        return Ok(());
+    }
+    let first = failures.first().map(String::as_str).unwrap_or_default();
+    Err(format!(
+        "{} of {} generated image(s) could not be deleted: {first}",
+        failures.len(),
+        paths.len()
+    )
+    .into())
+}
+
+fn delete_generated_image_in(root: &Path, path: &str) -> Result<(), String> {
+    let candidate = match PathBuf::from(path).canonicalize() {
+        Ok(candidate) => candidate,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.to_string()),
+    };
+    if !candidate.starts_with(root) || !candidate.is_file() {
+        return Err("Invalid generated image path".into());
+    }
+    std::fs::remove_file(candidate).map_err(|error| error.to_string())
 }
 
 pub(crate) fn safe_attachment_name(name: &str) -> String {
@@ -257,4 +280,59 @@ pub(crate) fn save_png_image_sync(path: &str, base64: &str) -> AppResult<()> {
     }
     std::fs::write(&destination, bytes).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "kernelcode-generated-images-{label}-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.canonicalize().unwrap()
+    }
+
+    #[test]
+    fn removes_the_remaining_files_after_an_invalid_path() {
+        let root = temp_dir("partial");
+        let first = root.join("first.png");
+        let second = root.join("second.png");
+        let outside = std::env::temp_dir().join(format!(
+            "kernelcode-generated-images-outside-{}.png",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::write(&first, b"first").unwrap();
+        std::fs::write(&second, b"second").unwrap();
+        std::fs::write(&outside, b"outside").unwrap();
+
+        let paths = vec![
+            first.to_string_lossy().into_owned(),
+            outside.to_string_lossy().into_owned(),
+            second.to_string_lossy().into_owned(),
+        ];
+        let error = delete_generated_images_in(&root, &paths)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("Invalid generated image path"), "{error}");
+        assert!(!first.exists(), "files before the bad path must be removed");
+        assert!(
+            !second.exists(),
+            "files after the bad path must still be removed"
+        );
+        assert!(outside.exists(), "paths outside the store must survive");
+
+        std::fs::remove_file(outside).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn ignores_files_that_were_already_deleted() {
+        let root = temp_dir("missing");
+        let missing = root.join("gone.png").to_string_lossy().into_owned();
+        delete_generated_images_in(&root, &[missing]).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

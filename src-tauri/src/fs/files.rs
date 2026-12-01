@@ -22,6 +22,8 @@ mod metadata;
 mod text;
 mod tree;
 
+#[cfg(test)]
+pub(crate) use assets::delete_generated_images_in;
 pub(crate) use assets::delete_generated_images_sync;
 #[cfg(test)]
 pub(crate) use assets::write_attachment_sync;
