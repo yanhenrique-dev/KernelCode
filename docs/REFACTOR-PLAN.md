@@ -396,3 +396,18 @@ Próxima fila — Onda 16: `mono_transcript.rs` (797), `workspaceSnapshot.ts` (7
 Gate: `check:all` verde (627 arquivos / 5.021 testes; Rust 789; browser 6/6; boundaries 24/24).
 
 Próxima fila — Onda 17: `search.rs` (792), `window.rs` (742), `resources.rs` (739), `remote.rs` (725), `appearanceSettings.ts` (694) e `sessionFolders.ts` (681).
+
+### Onda 17
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `search.rs` | 792 | **30** + 9 módulos | `315e40c` |
+| `window.rs` | 742 | **11** + 4 módulos | `941aa6c` |
+| `resources.rs` | 739 | **29** + 6 módulos | `e6071fc` |
+| `remote.rs` | 725 | **23** + 6 módulos | `346048c` |
+| `appearanceSettings.ts` | 694 | **110** + 3 módulos | `ccf424d` |
+| `sessionFolders.ts` | 681 | **47** + 5 módulos | `f0782a2` |
+
+Gate: `check:all` verde (627 arquivos / 5.021 testes; Rust 789; browser 6/6; boundaries 24/24).
+
+Próxima fila — Onda 18: `GitHistoryGraph.tsx` (678), `ConnectionsSettings.tsx` (676), `shellIntent.ts` (667), `ResourcePressureNotice.tsx` (666), `ChatBackgroundImageControls.tsx` (660) e `reminders.rs` (649).
