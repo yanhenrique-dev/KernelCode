@@ -59,7 +59,7 @@ backlog) e o commit correspondente quando fechado.
 | R1-02 | P2 | confirmado | confirmado | `session_store/upsert.rs:153-163` | Autosave de uma janela reverte metadados salvos em outra |
 | R1-03 | P2 | confirmado | confirmado | `session_store/records.rs:124-162` | Sessão apagada reaparece pelo autosave de outra janela |
 | R1-04 | P2 | confirmado | confirmado | `session_store/workspace.rs:24-39,192-214` | `in_flight` global: duas janelas apagam os refs uma da outra |
-| R1-05 | P2 | confirmado | **corrigindo** | `autostart.rs:74-85,133-146` | `Hidden=true` é reescrito sem `Hidden` e volta a ligar |
+| R1-05 | P2 | confirmado | **corrigido** (`462e1b0`) | `autostart.rs:74-85,133-146` | `Hidden=true` é reescrito sem `Hidden` e volta a ligar |
 | R1-06 | P2 | confirmado | confirmado | `app_paths.rs:63-82` | Token/config escrito direto: truncado ou parcial em corrida |
 | R1-07 | P2 | confirmado | confirmado | `control/commands.rs:108-112` | Falha ao publicar credencial de controle é engolida |
 | R1-08 | P2 | confirmado | **corrigido** (`cbc9d56`) | `session_store/records.rs`, `fs/files/assets.rs:193-211` | Delete de sessão apaga imagem de outra sessão |
@@ -79,7 +79,7 @@ backlog) e o commit correspondente quando fechado.
 | R3-05 | P2 | confirmado | **corrigindo** | `work_item_http.rs:73,84-114` | Corpo HTTP sem limite pode esgotar a RAM |
 | R3-06 | P2 | hipótese | hipótese | `jira/issues.rs:59-87` | Paginação pode não terminar |
 | R3-07 | P2 | confirmado | confirmado | `azure_devops/pull_requests.rs:38-46,97-126` | Diff de PR vazio com `truncated=false` |
-| R3-08 | P2 | confirmado | **corrigindo** | `mcp/config.rs:87-101`, `config_edit.rs:261-322` | Symlink `.opencode` grava config global fora do projeto |
+| R3-08 | P2 | confirmado | **corrigido** (`7da36b6`) | `mcp/config.rs:87-101`, `config_edit.rs:261-322` | Symlink `.opencode` grava config global fora do projeto |
 | R3-09 | P2 | confirmado | confirmado | `fs/github/pulls.rs:74-82` | PR grande (406) falha sem fallback |
 | R3-10 | P3 | confirmado | backlog | `gitlab/merge_requests.rs:167-180` | Contagem de diff ignora linhas `++`/`--` dentro do hunk |
 | R3-11 | P3 | confirmado | backlog | `gitlab/commands.rs:29-37` e pares | Status “conectado” só pela presença do token |
@@ -122,6 +122,8 @@ backlog) e o commit correspondente quando fechado.
 | R1-08 | `cbc9d56` | cargo test session_store 80 + files 48, fmt, clippy |
 | R2-11 | `d93abef` | cargo test harness 78, fmt, clippy |
 | F2-08 | `18c2602` | 44 testes focados, 443 model, eslint, boundaries |
+| R1-05 | `462e1b0` | cargo test autostart 14, fmt, clippy |
+| R3-08 | `7da36b6` | cargo test mcp 29, fmt, clippy |
 
 ## Fila P2 confirmada
 
