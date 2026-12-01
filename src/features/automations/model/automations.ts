@@ -1,497 +1,56 @@
-import {
-  getIntlLocale,
-  t as enT,
-  type LocaleKey,
-  type Translate,
-} from "../../../shared/lib/locale";
-import type { HarnessId, RuntimeMode } from "../../sessions/model/session";
-
-const enTranslate: Translate = (key, vars) => enT("en", key, vars);
-
+/**
+ * Public entry point for the automation model.
+ *
+ * Types and tables live in `automationsTypes`, trigger normalization in
+ * `automationsTriggers`, scheduling math in `automationsScheduling`, locale
+ * display in `automationsFormatting`, and draft factories in
+ * `automationsDrafts`. This module only keeps the historical import surface
+ * stable.
+ */
 export { AUTOMATIONS_CHANGED } from "../../../shared/lib/tauriEvents";
 
-export type AutomationWorkspaceMode = "current" | "worktree" | "existing";
-export type AutomationScheduleKind = "hourly" | "daily" | "weekdays" | "weekly";
-export type AutomationTriggerKind =
-  "time" | "github" | "linear" | "jira" | "gitlab" | "azuredevops";
-
-export type AutomationTrigger = {
-  id: string;
-  kind: AutomationTriggerKind;
-  event: string;
-  scheduleKind: AutomationScheduleKind;
-  minute: number;
-  time: string;
-  dayOfWeek: number;
-  repos: string[];
-  repo: string;
-  branch: string;
-  actor: string;
-};
-
-export type AutomationRunStatus =
-  "pending" | "running" | "succeeded" | "failed" | "skipped" | "cancelled";
-
-const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
-
-export type Automation = {
-  id: string;
-  name: string;
-  prompt: string;
-  harness: HarnessId;
-  model: string;
-  modelSettings?: Record<string, string>;
-  cwd: string;
-  workspaceMode: AutomationWorkspaceMode;
-  worktreeCwd?: string;
-  sessionFolderId?: string;
-  reuseSession: boolean;
-  runtimeMode: RuntimeMode;
-  triggerKind: AutomationTriggerKind;
-  triggerEvent: string;
-  scheduleKind: AutomationScheduleKind;
-  minute: number;
-  time: string;
-  dayOfWeek: number;
-  triggers?: AutomationTrigger[] | null;
-  missedRunGraceMinutes: number;
-  enabled: boolean;
-  nextRunAt: number;
-  lastRunAt?: number;
-  lastRunStatus?: AutomationRunStatus;
-  lastRunError?: string;
-  lastSessionId?: string;
-  createdAt: number;
-  updatedAt: number;
-};
-
-export type AutomationUpsert = Omit<
+export type {
   Automation,
-  | "lastRunAt"
-  | "lastRunStatus"
-  | "lastRunError"
-  | "lastSessionId"
-  | "createdAt"
-  | "updatedAt"
->;
+  AutomationDraft,
+  AutomationRun,
+  AutomationRunStatus,
+  AutomationRunTrigger,
+  AutomationScheduleKind,
+  AutomationTrigger,
+  AutomationTriggerKind,
+  AutomationUpsert,
+  AutomationWorkspaceMode,
+  DueAutomationRun,
+} from "./automationsTypes";
 
-export type AutomationRunTrigger = "scheduled" | "manual" | "event";
+export {
+  AUTOMATION_WEEKDAYS,
+  AUTOMATION_WEEKDAY_KEYS,
+  isScheduleKind,
+} from "./automationsTypes";
 
-export type AutomationRun = {
-  id: string;
-  automationId: string;
-  trigger: AutomationRunTrigger;
-  scheduledFor: number;
-  createdAt: number;
-  startedAt?: number;
-  completedAt?: number;
-  status: AutomationRunStatus;
-  sessionId?: string;
-  error?: string;
-  eventKey?: string;
-  eventKind?: AutomationTriggerKind;
-  event?: string;
-  prompt?: string;
-};
+export {
+  applyTriggers,
+  automationTriggers,
+  createAutomationTrigger,
+} from "./automationsTriggers";
 
-export type DueAutomationRun = {
-  automation: Automation;
-  run: AutomationRun;
-};
+export {
+  nextAutomationRunAt,
+  nextTriggersRunAt,
+  overdueTriggerOccurrences,
+} from "./automationsScheduling";
 
-export function formatAutomationRunAt(at: number): string {
-  if (!Number.isFinite(at) || at <= 0) return "—";
-  return new Date(at).toLocaleString(getIntlLocale(), {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
+export {
+  automationScheduleLabel,
+  formatAutomationRunAt,
+  formatAutomationRunDuration,
+  gmtOffsetLabel,
+  nextRunPreview,
+} from "./automationsFormatting";
 
-export function formatAutomationRunDuration(
-  run: Pick<
-    AutomationRun,
-    "status" | "createdAt" | "startedAt" | "completedAt"
-  >,
-  now = Date.now(),
-): string {
-  const live = run.status === "pending" || run.status === "running";
-  const start =
-    run.startedAt ?? (run.status === "pending" ? undefined : run.createdAt);
-  const end = run.completedAt ?? (live && start ? now : undefined);
-  if (!start || end == null || end < start) return "—";
-  const minutes = Math.floor((end - start) / 60_000);
-  if (minutes < 1) return "< 1m";
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return rest ? `${hours}h ${rest}m` : `${hours}h`;
-}
-
-export type AutomationDraft = {
-  id?: string;
-  name: string;
-  prompt: string;
-  harness: HarnessId;
-  model: string;
-  modelSettings: Record<string, string>;
-  cwd: string;
-  workspaceMode: AutomationWorkspaceMode;
-  worktreeCwd: string;
-  sessionFolderId: string;
-  reuseSession: boolean;
-  runtimeMode: RuntimeMode;
-  triggerKind: AutomationTriggerKind;
-  triggerEvent: string;
-  scheduleKind: AutomationScheduleKind;
-  minute: number;
-  time: string;
-  dayOfWeek: number;
-  triggers: AutomationTrigger[];
-  missedRunGraceMinutes: number;
-  enabled: boolean;
-};
-
-export const AUTOMATION_WEEKDAYS = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-] as const;
-
-export const AUTOMATION_WEEKDAY_KEYS: readonly LocaleKey[] = [
-  "automations.weekday.sunday",
-  "automations.weekday.monday",
-  "automations.weekday.tuesday",
-  "automations.weekday.wednesday",
-  "automations.weekday.thursday",
-  "automations.weekday.friday",
-  "automations.weekday.saturday",
-];
-
-export function isScheduleKind(value: string): value is AutomationScheduleKind {
-  return (
-    value === "hourly" ||
-    value === "daily" ||
-    value === "weekdays" ||
-    value === "weekly"
-  );
-}
-
-export function createAutomationTrigger(
-  kind: AutomationTriggerKind,
-  event: string,
-  extras: Partial<AutomationTrigger> = {},
-): AutomationTrigger {
-  return {
-    id: extras.id ?? crypto.randomUUID(),
-    kind,
-    event,
-    scheduleKind:
-      extras.scheduleKind ??
-      (kind === "time" && isScheduleKind(event) ? event : "weekdays"),
-    minute: extras.minute ?? 0,
-    time: extras.time ?? "09:00",
-    dayOfWeek: extras.dayOfWeek ?? 1,
-    repos: extras.repos ?? [],
-    repo: extras.repo ?? "",
-    branch: extras.branch ?? "",
-    actor: extras.actor ?? "anyone",
-  };
-}
-
-export function automationTriggers(
-  automation: Pick<
-    Automation,
-    | "id"
-    | "triggers"
-    | "triggerKind"
-    | "triggerEvent"
-    | "scheduleKind"
-    | "minute"
-    | "time"
-    | "dayOfWeek"
-  >,
-): AutomationTrigger[] {
-  if (automation.triggers) return automation.triggers;
-  return [
-    createAutomationTrigger(
-      automation.triggerKind,
-      automation.triggerEvent || automation.scheduleKind,
-      {
-        id: `${automation.id}:legacy`,
-        scheduleKind: automation.scheduleKind,
-        minute: automation.minute,
-        time: automation.time,
-        dayOfWeek: automation.dayOfWeek,
-      },
-    ),
-  ];
-}
-
-export function applyTriggers(
-  draft: AutomationDraft,
-  triggers: AutomationTrigger[],
-): AutomationDraft {
-  const primary =
-    triggers.find((trigger) => trigger.kind === "time") ?? triggers[0];
-  return {
-    ...draft,
-    triggers,
-    triggerKind: primary?.kind ?? "time",
-    triggerEvent: primary?.event ?? "",
-    scheduleKind: primary?.scheduleKind ?? "weekdays",
-    minute: primary?.minute ?? 0,
-    time: primary?.time ?? "09:00",
-    dayOfWeek: primary?.dayOfWeek ?? 1,
-  };
-}
-
-export function nextTriggersRunAt(
-  triggers: readonly AutomationTrigger[],
-  after = Date.now(),
-): number {
-  const times = triggers.filter((trigger) => trigger.kind === "time");
-  if (times.length === 0) return after + YEAR_MS;
-  return Math.min(
-    ...times.map((trigger) => nextAutomationRunAt(trigger, after)),
-  );
-}
-
-export function overdueTriggerOccurrences(
-  triggers: readonly AutomationTrigger[],
-  firstRunAt: number,
-  now: number,
-  limit = 100,
-): Array<{ scheduledFor: number; nextRunAt: number }> {
-  const occurrences: Array<{ scheduledFor: number; nextRunAt: number }> = [];
-  let scheduledFor = firstRunAt;
-  while (scheduledFor <= now && occurrences.length < limit) {
-    const nextRunAt = nextTriggersRunAt(triggers, scheduledFor);
-    if (nextRunAt <= scheduledFor) break;
-    occurrences.push({ scheduledFor, nextRunAt });
-    scheduledFor = nextRunAt;
-  }
-  return occurrences;
-}
-
-export function gmtOffsetLabel(date = new Date()): string {
-  const minutes = -date.getTimezoneOffset();
-  const sign = minutes >= 0 ? "+" : "-";
-  const absolute = Math.abs(minutes);
-  const hours = Math.floor(absolute / 60);
-  const rest = absolute % 60;
-  return rest === 0
-    ? `GMT${sign}${hours}`
-    : `GMT${sign}${hours}:${String(rest).padStart(2, "0")}`;
-}
-
-export function nextRunPreview(
-  at: number,
-  tr: Translate = enTranslate,
-  locale: string = getIntlLocale(),
-): string {
-  const date = new Date(at);
-  const day = date
-    .toLocaleDateString(locale, {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-    })
-    .replace(/,/g, "");
-  const time = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-  const zone =
-    new Intl.DateTimeFormat(locale, { timeZoneName: "short" })
-      .formatToParts(date)
-      .find((part) => part.type === "timeZoneName")?.value ??
-    gmtOffsetLabel(date);
-  return `${tr("automations.next_run")} ${day}, ${time} ${zone}`;
-}
-
-export function nextAutomationRunAt(
-  schedule: Pick<
-    AutomationDraft,
-    "scheduleKind" | "minute" | "time" | "dayOfWeek"
-  >,
-  after = Date.now(),
-): number {
-  const start = new Date(after);
-  start.setSeconds(0, 0);
-  const [hour, minute] = parseTime(schedule.time);
-  if (schedule.scheduleKind === "hourly") {
-    const candidate = new Date(start);
-    candidate.setMinutes(clamp(schedule.minute, 0, 59), 0, 0);
-    if (candidate.getTime() <= after)
-      candidate.setHours(candidate.getHours() + 1);
-    return candidate.getTime();
-  }
-
-  const candidate = new Date(start);
-  candidate.setHours(hour, minute, 0, 0);
-  if (schedule.scheduleKind === "daily") {
-    if (candidate.getTime() <= after)
-      candidate.setDate(candidate.getDate() + 1);
-    return candidate.getTime();
-  }
-  if (schedule.scheduleKind === "weekdays") {
-    if (candidate.getTime() <= after)
-      candidate.setDate(candidate.getDate() + 1);
-    while (candidate.getDay() === 0 || candidate.getDay() === 6) {
-      candidate.setDate(candidate.getDate() + 1);
-    }
-    return candidate.getTime();
-  }
-
-  const day = clamp(schedule.dayOfWeek, 0, 6);
-  let days = (day - candidate.getDay() + 7) % 7;
-  if (days === 0 && candidate.getTime() <= after) days = 7;
-  candidate.setDate(candidate.getDate() + days);
-  return candidate.getTime();
-}
-
-export function automationScheduleLabel(
-  automation: Pick<
-    Automation,
-    "scheduleKind" | "minute" | "time" | "dayOfWeek"
-  >,
-  tr: Translate = enTranslate,
-): string {
-  const time = formatClock(automation.time);
-  if (automation.scheduleKind === "hourly") {
-    return tr("automations.schedule_hourly", {
-      minute: String(clamp(automation.minute, 0, 59)).padStart(2, "0"),
-    });
-  }
-  if (automation.scheduleKind === "daily") {
-    return tr("automations.schedule_daily", { time });
-  }
-  if (automation.scheduleKind === "weekdays") {
-    return tr("automations.schedule_weekdays", { time });
-  }
-  const weekdayKey = AUTOMATION_WEEKDAY_KEYS[automation.dayOfWeek];
-  if (weekdayKey) {
-    return `${tr(weekdayKey)} ${tr("automations.at_word")} ${time}`;
-  }
-  return tr("automations.schedule_weekly", { time });
-}
-
-export function newAutomationDraft(
-  cwd: string,
-  harness: HarnessId,
-  model: string,
-): AutomationDraft {
-  return {
-    name: "",
-    prompt: "",
-    harness,
-    model,
-    modelSettings: {},
-    cwd,
-    workspaceMode: "worktree",
-    worktreeCwd: "",
-    sessionFolderId: "",
-    reuseSession: false,
-    // Runs are unattended, so they need full access; a scheduled job cannot
-    // wait for an approval prompt that nobody is there to answer.
-    runtimeMode: "full-access",
-    triggerKind: "time",
-    triggerEvent: "",
-    scheduleKind: "weekdays",
-    minute: 0,
-    time: "09:00",
-    dayOfWeek: 1,
-    triggers: [],
-    missedRunGraceMinutes: 720,
-    enabled: true,
-  };
-}
-
-export function draftFromTemplate(
-  cwd: string,
-  harness: HarnessId,
-  model: string,
-  template: {
-    nameKey: LocaleKey;
-    prompt: string;
-    trigger: {
-      kind: AutomationTriggerKind;
-      event: string;
-      scheduleKind?: AutomationScheduleKind;
-      time?: string;
-      dayOfWeek?: number;
-      minute?: number;
-    };
-  },
-  tr: Translate = enTranslate,
-): AutomationDraft {
-  const draft = newAutomationDraft(cwd, harness, model);
-  const trigger = createAutomationTrigger(
-    template.trigger.kind,
-    template.trigger.event,
-    {
-      scheduleKind: template.trigger.scheduleKind,
-      time: template.trigger.time,
-      dayOfWeek: template.trigger.dayOfWeek,
-      minute: template.trigger.minute,
-    },
-  );
-  return applyTriggers(
-    {
-      ...draft,
-      name: tr(template.nameKey),
-      prompt: template.prompt,
-    },
-    [trigger],
-  );
-}
-
-export function draftFromAutomation(automation: Automation): AutomationDraft {
-  return {
-    id: automation.id,
-    name: automation.name,
-    prompt: automation.prompt,
-    harness: automation.harness,
-    model: automation.model,
-    modelSettings: automation.modelSettings ?? {},
-    cwd: automation.cwd,
-    workspaceMode: automation.workspaceMode,
-    worktreeCwd: automation.worktreeCwd ?? "",
-    sessionFolderId: automation.sessionFolderId ?? "",
-    reuseSession: automation.reuseSession,
-    runtimeMode: automation.runtimeMode,
-    triggerKind: automation.triggerKind,
-    triggerEvent: automation.triggerEvent,
-    scheduleKind: automation.scheduleKind,
-    minute: automation.minute,
-    time: automation.time,
-    dayOfWeek: automation.dayOfWeek,
-    triggers: automationTriggers(automation),
-    missedRunGraceMinutes: automation.missedRunGraceMinutes,
-    enabled: automation.enabled,
-  };
-}
-
-function parseTime(value: string): [number, number] {
-  const [hour, minute] = value.split(":").map(Number);
-  return [clamp(hour, 0, 23), clamp(minute, 0, 59)];
-}
-
-function clamp(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value)) return min;
-  return Math.min(max, Math.max(min, Math.trunc(value)));
-}
-
-function formatClock(value: string): string {
-  const [hour, minute] = parseTime(value);
-  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(
-    getIntlLocale(),
-    {
-      hour: "numeric",
-      minute: "2-digit",
-    },
-  );
-}
+export {
+  draftFromAutomation,
+  draftFromTemplate,
+  newAutomationDraft,
+} from "./automationsDrafts";
