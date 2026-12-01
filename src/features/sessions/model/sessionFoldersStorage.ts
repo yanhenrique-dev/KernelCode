@@ -1,0 +1,212 @@
+import { normalizeProjectPath } from "../../projects/model/recents";
+import {
+  parseCustomHex,
+  sanitizeColorIndex,
+  uniqueIds,
+} from "./sessionFoldersHelpers";
+import type { SessionFolder, StoredFolder } from "./sessionFoldersTypes";
+
+const KEY = "kernelcode.sessionFolders";
+const CHANGE_EVENT = "kernelcode:session-folders-change";
+const PINNED_COLLAPSED_KEY = "kernelcode.pinnedSessionsCollapsed";
+const REMINDERS_COLLAPSED_KEY = "kernelcode.reminderSessionsCollapsed";
+
+export function loadSessionFolders(cwd: string): SessionFolder[] {
+  const key = storageKey(cwd);
+  if (!key) return [];
+  return parseStore()[key] ?? [];
+}
+
+export function saveSessionFolders(
+  cwd: string,
+  folders: SessionFolder[],
+): void {
+  const key = storageKey(cwd);
+  if (!key) return;
+  try {
+    const store = parseStore();
+    if (folders.length === 0) delete store[key];
+    else store[key] = folders;
+    localStorage.setItem(KEY, JSON.stringify(store));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent(CHANGE_EVENT, { detail: { cwd: key } }),
+      );
+    }
+  } catch {
+    // private mode / quota
+  }
+}
+
+/** Move folder and collapsed-section state when a project path changes. */
+export function rebaseSessionFolderSettings(from: string, to: string): void {
+  const oldKey = storageKey(from);
+  const newKey = storageKey(to);
+  if (!oldKey || !newKey || oldKey === newKey) return;
+  try {
+    const folders = parseStore();
+    if (oldKey in folders) {
+      if (!(newKey in folders)) folders[newKey] = folders[oldKey];
+      delete folders[oldKey];
+      localStorage.setItem(KEY, JSON.stringify(folders));
+    }
+    for (const storeKey of [PINNED_COLLAPSED_KEY, REMINDERS_COLLAPSED_KEY]) {
+      const raw = localStorage.getItem(storeKey);
+      const parsed: unknown = raw ? JSON.parse(raw) : {};
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+      const state = { ...(parsed as Record<string, unknown>) };
+      if (!(oldKey in state)) continue;
+      if (!(newKey in state)) state[newKey] = state[oldKey];
+      delete state[oldKey];
+      localStorage.setItem(storeKey, JSON.stringify(state));
+    }
+  } catch {
+    // private mode / quota
+  }
+}
+
+export function loadPinnedSessionsCollapsed(cwd: string): boolean {
+  return loadGroupCollapsed(cwd, PINNED_COLLAPSED_KEY);
+}
+
+export function loadReminderSessionsCollapsed(cwd: string): boolean {
+  return loadGroupCollapsed(cwd, REMINDERS_COLLAPSED_KEY);
+}
+
+function loadGroupCollapsed(cwd: string, storeKey: string): boolean {
+  const key = storageKey(cwd);
+  if (!key) return false;
+  try {
+    const raw = localStorage.getItem(storeKey);
+    if (!raw) return false;
+    const parsed: unknown = JSON.parse(raw);
+    return Boolean(
+      parsed &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed) &&
+      (parsed as Record<string, unknown>)[key] === true,
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function savePinnedSessionsCollapsed(
+  cwd: string,
+  collapsed: boolean,
+): void {
+  saveGroupCollapsed(cwd, collapsed, PINNED_COLLAPSED_KEY);
+}
+
+export function saveReminderSessionsCollapsed(
+  cwd: string,
+  collapsed: boolean,
+): void {
+  saveGroupCollapsed(cwd, collapsed, REMINDERS_COLLAPSED_KEY);
+}
+
+function saveGroupCollapsed(
+  cwd: string,
+  collapsed: boolean,
+  storeKey: string,
+): void {
+  const key = storageKey(cwd);
+  if (!key) return;
+  try {
+    const raw = localStorage.getItem(storeKey);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    const store =
+      parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? { ...(parsed as Record<string, unknown>) }
+        : {};
+    if (collapsed) store[key] = true;
+    else delete store[key];
+    localStorage.setItem(storeKey, JSON.stringify(store));
+  } catch {
+    // private mode / quota
+  }
+}
+
+export function subscribeSessionFolders(
+  cwd: string,
+  onChange: () => void,
+): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const key = storageKey(cwd);
+  if (!key) return () => undefined;
+  const listener = (event: Event) => {
+    const changed = (event as CustomEvent<{ cwd?: string }>).detail?.cwd;
+    if (changed === key) onChange();
+  };
+  window.addEventListener(CHANGE_EVENT, listener);
+  return () => window.removeEventListener(CHANGE_EVENT, listener);
+}
+
+function storageKey(cwd: string): string | null {
+  if (!cwd || cwd === "~") return null;
+  return normalizeProjectPath(cwd);
+}
+
+function parseStore(): Record<string, SessionFolder[]> {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    const out: Record<string, SessionFolder[]> = {};
+    for (const [cwd, value] of Object.entries(parsed)) {
+      if (!cwd || cwd === "~") continue;
+      const folders = parseFolders(value);
+      if (folders.length > 0) out[normalizeProjectPath(cwd)] = folders;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function parseFolders(value: unknown): SessionFolder[] {
+  if (!Array.isArray(value)) return [];
+  const out: SessionFolder[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    const folder = parseFolder(item);
+    if (!folder || seen.has(folder.id)) continue;
+    seen.add(folder.id);
+    out.push(folder);
+  }
+  return out;
+}
+
+function parseFolder(value: unknown): SessionFolder | null {
+  if (!value || typeof value !== "object") return null;
+  const rec = value as StoredFolder;
+  if (typeof rec.id !== "string" || !rec.id) return null;
+  if (typeof rec.name !== "string") return null;
+  const name = rec.name.trim();
+  if (!name) return null;
+  if (!Array.isArray(rec.sessionIds)) return null;
+  const sessionIds = uniqueIds(
+    rec.sessionIds.filter((id): id is string => typeof id === "string" && !!id),
+  );
+  if (sessionIds.length === 0) return null;
+  const customColor = parseCustomHex(
+    typeof rec.customColor === "string" ? rec.customColor : null,
+  );
+  const colorIndex = sanitizeColorIndex(
+    typeof rec.colorIndex === "number" ? rec.colorIndex : null,
+  );
+  return {
+    id: rec.id,
+    name,
+    sessionIds,
+    collapsed: rec.collapsed === true,
+    ...(customColor != null
+      ? { customColor }
+      : colorIndex != null
+        ? { colorIndex }
+        : {}),
+  };
+}
