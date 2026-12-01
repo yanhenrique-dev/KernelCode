@@ -31,7 +31,9 @@
         "src/features/orchestration/ui/OrchestrationPreview.tsx",
         "src/features/settings/ui/controls.tsx",
         "src/features/settings/ui/appearanceSettings.ts",
-        "src/features/source-control/ui/SidebarWorktreeSwitcher.tsx"
+        "src/features/source-control/ui/SidebarWorktreeSwitcher.tsx",
+        "src/features/automations/ui/**",
+        "src/features/files/ui/**"
       ]
     },
     {
