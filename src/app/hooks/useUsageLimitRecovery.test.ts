@@ -8,7 +8,11 @@ import {
   type Session,
 } from "../../features/sessions/model/session";
 import { USAGE_LIMIT_RESUME_GRACE_MS } from "../../features/sessions/model/usageLimit";
+import { logError } from "../../shared/lib/log";
+import type { SubmissionAcceptance } from "../model/submissionAcceptance";
 import { useUsageLimitRecovery } from "./useUsageLimitRecovery";
+
+vi.mock("../../shared/lib/log", () => ({ logError: vi.fn() }));
 
 type Recovery = ReturnType<typeof useUsageLimitRecovery>;
 
@@ -23,7 +27,8 @@ function session(patch: Partial<Session> = {}): Session {
 
 function render(
   initial: Session[],
-  onSubmit: (sessionId: string, text: string) => void = vi.fn(),
+  onSubmit: (sessionId: string, text: string) => SubmissionAcceptance = () =>
+    true,
 ): { onSubmit: ReturnType<typeof vi.fn>; hook: () => Recovery } {
   function Probe() {
     const [sessions, setSessions] = useState(initial);
@@ -67,12 +72,13 @@ afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.mocked(logError).mockClear();
 });
 
 describe("useUsageLimitRecovery", () => {
-  it("resumes automatically once the reset grace has passed", () => {
+  it("resumes automatically once the reset grace has passed", async () => {
     const now = Date.now();
-    const onSubmit = vi.fn();
+    const onSubmit = vi.fn(() => true);
     render(
       [
         session({
@@ -85,7 +91,9 @@ describe("useUsageLimitRecovery", () => {
       onSubmit,
     );
 
-    act(() => vi.advanceTimersByTime(0));
+    await act(async () => {
+      vi.advanceTimersByTime(0);
+    });
 
     expect(onSubmit).toHaveBeenCalledWith("session-1", continuePrompt());
     expect(rendered[0].usageLimit).toBeUndefined();
@@ -93,7 +101,7 @@ describe("useUsageLimitRecovery", () => {
 
   it("does not resume after resumeAtReset is cancelled", () => {
     const now = Date.now();
-    const onSubmit = vi.fn();
+    const onSubmit = vi.fn(() => true);
     const hook = render(
       [
         session({
@@ -112,15 +120,70 @@ describe("useUsageLimitRecovery", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("resumes an ordinary session manually with the continue prompt", () => {
+  it("resumes an ordinary session manually with the continue prompt", async () => {
     const now = Date.now();
-    const onSubmit = vi.fn();
+    const onSubmit = vi.fn(() => true);
     const hook = render(
       [session({ usageLimit: { resetsAt: now + 60 * 60_000 } })],
       onSubmit,
     );
 
-    act(() => hook.hook().onUsageLimitResume("session-1"));
+    await act(async () => {
+      await hook.hook().onUsageLimitResume("session-1");
+    });
+
+    expect(onSubmit).toHaveBeenCalledWith("session-1", continuePrompt());
+    expect(rendered[0].usageLimit).toBeUndefined();
+  });
+
+  it("keeps the limit card when the resume turn is rejected", async () => {
+    const now = Date.now();
+    const usageLimit = { resetsAt: now + 60 * 60_000, resumeAtReset: true };
+    const onSubmit = vi.fn(() => false);
+    const hook = render([session({ usageLimit })], onSubmit);
+
+    await act(async () => {
+      await hook.hook().onUsageLimitResume("session-1");
+    });
+
+    expect(onSubmit).toHaveBeenCalledWith("session-1", continuePrompt());
+    expect(rendered[0].usageLimit).toEqual(usageLimit);
+    expect(rendered[0].busy).toBeFalsy();
+    expect(rendered[0].blocks).toHaveLength(0);
+  });
+
+  it("keeps the limit card and logs when the resume turn rejects", async () => {
+    const now = Date.now();
+    const usageLimit = { resetsAt: now + 60 * 60_000, resumeAtReset: true };
+    const error = new Error("handoff in progress");
+    const onSubmit = vi.fn(() => Promise.reject(error));
+    const hook = render([session({ usageLimit })], onSubmit);
+
+    await act(async () => {
+      await hook.hook().onUsageLimitResume("session-1");
+    });
+
+    expect(onSubmit).toHaveBeenCalledWith("session-1", continuePrompt());
+    expect(rendered[0].usageLimit).toEqual(usageLimit);
+    expect(rendered[0].busy).toBeFalsy();
+    expect(rendered[0].blocks).toHaveLength(0);
+    expect(logError).toHaveBeenCalledWith(
+      "Could not resume the usage-limited session:",
+      error,
+    );
+  });
+
+  it("dismisses the limit card once the resume turn is accepted", async () => {
+    const now = Date.now();
+    const onSubmit = vi.fn(() => Promise.resolve(true));
+    const hook = render(
+      [session({ usageLimit: { resetsAt: now + 60 * 60_000 } })],
+      onSubmit,
+    );
+
+    await act(async () => {
+      await hook.hook().onUsageLimitResume("session-1");
+    });
 
     expect(onSubmit).toHaveBeenCalledWith("session-1", continuePrompt());
     expect(rendered[0].usageLimit).toBeUndefined();

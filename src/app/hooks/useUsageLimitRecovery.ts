@@ -15,12 +15,14 @@ import {
   USAGE_LIMIT_RESUME_GRACE_MS,
   usageLimitResumeDue,
 } from "../../features/sessions/model/usageLimit";
+import { logError } from "../../shared/lib/log";
+import type { SubmissionAcceptance } from "../model/submissionAcceptance";
 
 export type UsageLimitRecoveryDeps = {
   sessions: Session[];
   sessionsRef: MutableRefObject<Session[]>;
   setSessions: Dispatch<SetStateAction<Session[]>>;
-  onSubmit: (sessionId: string, text: string) => void;
+  onSubmit: (sessionId: string, text: string) => SubmissionAcceptance;
 };
 
 /**
@@ -65,7 +67,7 @@ export function useUsageLimitRecovery({
   );
 
   const onUsageLimitResume = useCallback(
-    (sessionId: string) => {
+    async (sessionId: string) => {
       const session = sessionsRef.current.find(
         (entry) => entry.id === sessionId,
       );
@@ -78,8 +80,15 @@ export function useUsageLimitRecovery({
         );
         return;
       }
-      onUsageLimitDismiss(sessionId);
-      onSubmit(sessionId, continuePrompt());
+      try {
+        // A rejected turn keeps the card (and its retry button) in place; an
+        // accepted one already drops the limit in the optimistic turn.
+        if (await onSubmit(sessionId, continuePrompt())) {
+          onUsageLimitDismiss(sessionId);
+        }
+      } catch (error) {
+        logError("Could not resume the usage-limited session:", error);
+      }
     },
     [onSubmit, onUsageLimitDismiss, sessionsRef, setSessions],
   );
@@ -111,7 +120,7 @@ export function useUsageLimitRecovery({
             (entry) => entry.id === session.id,
           );
           if (latest && usageLimitResumeDue(latest, Date.now())) {
-            onUsageLimitResume(session.id);
+            void onUsageLimitResume(session.id);
           }
         }, 0),
       );

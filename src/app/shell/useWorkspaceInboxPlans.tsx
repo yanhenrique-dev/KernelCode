@@ -163,7 +163,7 @@ export function useWorkspaceInboxPlans(state: WorkspaceAutomationRecoveryState) 
       sessions,
       sessionsRef,
       setSessions,
-      onSubmit,
+      onSubmit: submitSession,
     });
 
   const openSessionBeside = useCallback(
