@@ -1,4 +1,10 @@
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import {
+  useCallback,
+  useRef,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+} from "react";
 import {
   openChangesTab,
   openCommitTab,
@@ -48,6 +54,12 @@ export function useDiffOpenHandlers({
   setMonoOverviewTab,
   setMonoOverviewOpen,
 }: Options) {
+  // The click is applied only after an async path lookup. Track the latest
+  // active tab so the result lands in whatever tab the user is on when the
+  // lookup finishes, not the one that was active when they clicked.
+  const activeTabIdRef = useRef(activeTabId);
+  activeTabIdRef.current = activeTabId;
+
   const onOpenDiff = useCallback(
     (
       path?: string,
@@ -68,9 +80,14 @@ export function useDiffOpenHandlers({
             : ((await resolveOpenablePath(diffCwd, path)) ?? path)
           : undefined;
         if (resolved) rememberOpenedFile(diffCwd, resolved);
-        setTabs((prev) =>
-          prev.map((tab) => {
-            if (tab.id !== activeTabId) return tab;
+        // Re-read at resolution time: the active tab may have changed while
+        // the path resolved. If its replacement is gone by the time the state
+        // updater runs, drop the open rather than resurrect or hide it.
+        const targetTabId = activeTabIdRef.current;
+        setTabs((prev) => {
+          if (!prev.some((tab) => tab.id === targetTabId)) return prev;
+          return prev.map((tab) => {
+            if (tab.id !== targetTabId) return tab;
             if (session) {
               return openSessionChangesTab(
                 tab,
@@ -96,13 +113,13 @@ export function useDiffOpenHandlers({
               newFileTab(resolved, diffCwd, true, changeKind, diffProjectCwd),
               { pin },
             );
-          }),
-        );
+          });
+        });
         setSidebarTab("changes", diffProjectCwd);
         setComposerFocused(false);
       })();
     },
-    [activeTabId, gitCwdRef, sessionsRef, setComposerFocused, setSidebarTab, setTabs, sidebarCwdRef],
+    [gitCwdRef, sessionsRef, setComposerFocused, setSidebarTab, setTabs, sidebarCwdRef],
   );
 
   // A Mono view covers the workspace, so its session changes open on the
