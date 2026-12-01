@@ -156,8 +156,32 @@ pub(super) fn encode_segment(value: &str) -> String {
     encoded
 }
 
+/// Builds the git command used to read remotes.
+///
+/// `Command::new("git")` resolves the program against the child's PATH after
+/// `current_dir(root)`, so a relative entry (`PATH=.:/usr/bin`) would run a
+/// git planted in the repository. Resolve and pin the binary before changing
+/// directories, keeping the `git_cmd` base (`core.fsmonitor=false`, GUI PATH,
+/// `LC_ALL=C`) intact.
+fn git_remote_command() -> AppResult<Command> {
+    let program = crate::harness::resolve_gui_binary("git")
+        .and_then(|program| crate::harness::pin_gui_binary(&program))
+        .ok_or_else(|| "Could not run git".to_string())?;
+    let base = crate::fs::git_cmd();
+    let mut cmd = Command::new(program);
+    cmd.args(base.get_args());
+    for (key, value) in base.get_envs() {
+        match value {
+            Some(value) => cmd.env(key, value),
+            None => cmd.env_remove(key),
+        };
+    }
+    crate::background_work::configure_child(&mut cmd);
+    Ok(cmd)
+}
+
 pub(super) fn azure_devops_repo_for(root: &Path, organization_url: &str) -> AppResult<String> {
-    let mut cmd = Command::new("git");
+    let mut cmd = git_remote_command()?;
     let output = cmd
         .args(["config", "--get-regexp", r"^remote\..*\.url$"])
         .current_dir(root)

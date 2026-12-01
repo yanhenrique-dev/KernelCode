@@ -15,6 +15,96 @@ use super::remote::{
 };
 use super::work_items::{parse_wit, parse_wit_thread, wit_wiql};
 
+#[cfg(unix)]
+mod planted_git {
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
+
+    pub(super) struct TempRepo(PathBuf);
+
+    impl TempRepo {
+        pub(super) fn new(label: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "kernel-{label}-{}-{}",
+                std::process::id(),
+                NEXT_DIR.fetch_add(1, Ordering::Relaxed)
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        pub(super) fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempRepo {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn is_executable(path: &Path) -> bool {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path)
+            .map(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+    }
+
+    /// The real git, looked up only in absolute PATH entries so the planted
+    /// binary in the temporary repository cannot be picked by mistake.
+    pub(super) fn real_git() -> PathBuf {
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+            .filter(|dir| dir.is_absolute())
+            .map(|dir| dir.join("git"))
+            .find(|candidate| is_executable(candidate))
+            .expect("git must be installed for the remote detection tests")
+    }
+
+    pub(super) fn init_repo(root: &Path, git: &Path, remote: &str) {
+        for args in [
+            &["init", "--quiet"][..],
+            &["remote", "add", "origin", remote][..],
+        ] {
+            let output = Command::new(git)
+                .args(args)
+                .current_dir(root)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .output()
+                .expect("real git should run");
+            assert!(
+                output.status.success(),
+                "git {args:?} failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+
+    /// A repository-controlled `git` that records its execution in the
+    /// repository and fails, mimicking a binary planted in a cloned project.
+    pub(super) fn plant_fake_git(root: &Path) {
+        use std::os::unix::fs::PermissionsExt;
+
+        let fake = root.join("git");
+        std::fs::write(
+            &fake,
+            b"#!/bin/sh\nprintf planted > planted-git-ran\nexit 1\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    pub(super) fn relative_path_to(git: &Path) -> std::ffi::OsString {
+        let git_dir = git.parent().expect("git should have a parent directory");
+        std::env::join_paths([Path::new("."), git_dir]).expect("PATH should join")
+    }
+}
+
 #[test]
 fn normalizes_organization_urls() {
     assert_eq!(
@@ -398,6 +488,67 @@ fn builds_unified_hunks_for_a_one_sided_diff() {
         git_unified_hunks(Some(b"old\n"), None).is_some(),
         "deleted file should produce hunks"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn reads_remote_without_running_a_git_planted_in_the_repository() {
+    use std::process::Command;
+
+    let git = planted_git::real_git();
+    let repo = planted_git::TempRepo::new("azure-r3-03");
+    // The app process itself never runs from the project directory; give the
+    // helper an empty cwd so `PATH=.` cannot resolve anything from there.
+    let cwd = planted_git::TempRepo::new("azure-r3-03-cwd");
+    planted_git::init_repo(
+        repo.path(),
+        &git,
+        "https://dev.azure.com/acme/platform/_git/web.git",
+    );
+    planted_git::plant_fake_git(repo.path());
+
+    // `PATH=.:/real/git/dir` is the trigger: the child starts in the project,
+    // so an unpinned `Command::new("git")` runs the planted executable.
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "--ignored",
+            "azure_devops::tests::planted_git_helper",
+            "--nocapture",
+        ])
+        .current_dir(cwd.path())
+        .env("PATH", planted_git::relative_path_to(&git))
+        .env("KERNEL_R3_03_REPO", repo.path())
+        .env("KERNEL_R3_03_URL", "https://dev.azure.com/acme")
+        .output()
+        .expect("the helper test process should start");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert!(
+        !repo.path().join("planted-git-ran").exists(),
+        "a repository-controlled git was executed\nstdout: {stdout}\nstderr: {stderr}"
+    );
+    assert!(
+        output.status.success(),
+        "the real git should resolve the remote\nstdout: {stdout}\nstderr: {stderr}"
+    );
+}
+
+/// Runs in a child test process with the hostile PATH, so changing `PATH`
+/// never affects tests running in parallel in the parent process.
+#[cfg(unix)]
+#[test]
+#[ignore = "spawned by reads_remote_without_running_a_git_planted_in_the_repository"]
+fn planted_git_helper() {
+    let Some(root) = std::env::var_os("KERNEL_R3_03_REPO") else {
+        return;
+    };
+    let root = std::path::PathBuf::from(root);
+    let url = std::env::var("KERNEL_R3_03_URL").unwrap();
+    let repo = super::remote::azure_devops_repo_for(&root, &url)
+        .expect("the real git should read the repository remote");
+    assert_eq!(repo, "platform/web");
 }
 
 #[cfg(unix)]
