@@ -139,7 +139,7 @@ Rust: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warning
 | 23 — auditoria Rust | concluída | — | 3 relatórios (R1/R2/R3) |
 | 24 — auditoria frontend | concluída | — | 2 relatórios (F1/F2) |
 | 25 — correções | concluída (2 P2 em backlog) | 26 fixes | check:all + browser |
-| 26 — clean code 500–600 | em execução (lote A) | `e9f13b8`, `0c3c2d4`, `78b00c2`, `db5ca1a` | 5.104 testes + browser |
+| 26 — clean code 500–600 | concluída (28/28) | 28 commits | 5.291 testes + browser |
 | 27 — clean code 400–500 | pendente | — | — |
 | 28 — endurecimento | pendente | — | — |
 
@@ -151,7 +151,7 @@ Rust: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warning
   R2-06 (watcher não se re-arma após `rm -rf`).
 - Hipóteses P2/P3 permanecem registradas em `docs/BUG-AUDIT.md`.
 
-### Onda 26 — lotes A–C
+### Onda 26 — concluída (28/28)
 
 | Arquivo | Antes | Depois | Commit |
 | --- | ---: | ---: | --- |
@@ -167,7 +167,25 @@ Rust: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warning
 | `MonoChangesView.tsx` | 562 | **151** + 3 módulos | `4964952` |
 | `ProjectBackgroundDialog.tsx` | 557 | **91** + 5 módulos | `e7f0f40` |
 | `child.ts` | 555 | **227** + 4 módulos | `dc2d391` |
+| `useWorkspaceTabLifecycle.ts` | 544 | **41** + 5 módulos | `0b9689e` |
+| `BranchPicker.tsx` | 530 | **212** + 5 módulos | `ca6efcf` |
+| `PerformanceSection.tsx` | 533 | **216** + 4 módulos | `ed4dc03` |
+| `userQuestion.ts` | 532 | **36** + 6 módulos | `751fd86` |
+| `keybindings.ts` | 530 | **39** + 5 módulos | `9b6cd9f` |
+| `workspaceTabGroups.ts` | 525 | **39** + 4 módulos | `bab8cc6` |
+| `mono.ts` | 528 | **43** + 8 módulos | `f289dba` |
+| `registry.ts` | 526 | **72** + 4 módulos | `a0a67e5` |
+| `CheckRepairProgress.tsx` | 519 | **44** + 3 módulos | `8978326` |
+| `ComposerRunner.tsx` | 513 | **96** + 4 módulos | `e47e359` |
+| `snakeArcade.ts` | 521 | **79** + 6 módulos | `2c3ddce` |
+| `AgentTranscript.tsx` | 519 | **308** + 9 módulos | `e741585` |
+| `profiles.ts` | 521 | **45** + 7 módulos | `11729ad` |
+| `useWorkspaceOrchestration.tsx` | 507 | **46** + 7 hooks | `a829bef` |
+| `OpenCodeSettings.tsx` | 502 | **66** + 6 módulos | `3ac5efd` |
+| `InboxPage.tsx` | 498 | **36** + 5 módulos | `0df7526` |
 
-Gate: 650 arquivos / 5.162 testes; Rust 858; browser 6/6; boundaries 24/24.
-Próximo: lote D (`useWorkspaceTabLifecycle`, `PerformanceSection`,
-`userQuestion`, `BranchPicker`).
+Gate: **666 arquivos / 5.291 testes**; Rust **858**; browser **6/6**;
+boundaries **24/24**. Nenhum desses 28 arquivos passa de 400 linhas.
+
+Próximo: Onda 27 (arquivos de 400–500 linhas), com a mesma regra de extração
+por responsabilidade e decisão registrada quando o split não reduzir custo real.
