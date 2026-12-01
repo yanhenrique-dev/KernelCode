@@ -38,7 +38,9 @@
         "src/features/settings/ui/**",
         "src/features/source-control/ui/**",
         "src/features/notes/ui/**",
-        "src/features/orchestration/ui/**"
+        "src/features/orchestration/ui/**",
+        "src/features/search/ui/**",
+        "src/features/terminal/ui/**"
       ]
     },
     {
