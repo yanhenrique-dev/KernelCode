@@ -20,9 +20,9 @@ backlog) e o commit correspondente quando fechado.
 | --- | --- | --- | --- | --- | --- |
 | R2-01 | P1 | confirmado | **corrigido** (`17db380`) | `pty/model.rs:112-130`, `pty/signals.rs:25-41` | Job em foreground que ignora HUP/TERM sobrevive ao quit; SIGKILL numa thread que morre com o app |
 | R2-02 | P2 | hipótese | hipótese | `pty/commands.rs:28-36`, `pty/spawn.rs:104` | Spawn/kill concorrente pode deixar shell antigo vivo e fd vazado |
-| R2-03 | P2 | confirmado | confirmado | `harness/supervise.rs:130-152` | Linha de stdout sem limite de bytes pode esgotar a RAM |
-| R2-04 | P2 | confirmado | confirmado | `fs_watch.rs:74-81`, `useFileTreeWatcher.ts:116-119` | `stop` de uma janela derruba o watcher compartilhado da outra |
-| R2-05 | P2 | hipótese | confirmado (cluster) | `fs_watch.rs:74-108`, `lib.rs:578-594` | Watcher/pump sobrevive ao fechamento da janela |
+| R2-03 | P2 | confirmado | **corrigindo** | `harness/supervise.rs:130-152` | Linha de stdout sem limite de bytes pode esgotar a RAM |
+| R2-04 | P2 | confirmado | **corrigindo** | `fs_watch.rs:74-81`, `useFileTreeWatcher.ts:116-119` | `stop` de uma janela derruba o watcher compartilhado da outra |
+| R2-05 | P2 | hipótese | **corrigindo** | `fs_watch.rs:74-108`, `lib.rs:578-594` | Watcher/pump sobrevive ao fechamento da janela |
 | R2-06 | P2 | confirmado | confirmado (cluster) | `fs_watch.rs:76-98` | Watcher não se re-arma após `rm -rf` e recriação do root |
 | R2-07 | P2 | hipótese | hipótese | `harness/http.rs:258-282`, `384-400` | Frames SSE antigos drenados no stream novo |
 | R2-08 | P2 | hipótese | hipótese | `opencodeLifecycle.ts:22,52-64` | Teardown não owner-scoped pode fechar o SSE recém-criado |
@@ -55,7 +55,7 @@ backlog) e o commit correspondente quando fechado.
 
 | ID | Sev. | Confiança | Status | Local | Defeito |
 | --- | --- | --- | --- | --- | --- |
-| R1-01 | P1 | confirmado | **corrigindo** | `control/permissions.rs:86-101` | Symlink pendente no write scope escapa do checkout |
+| R1-01 | P1 | confirmado | **corrigido** (`3c9f2b9`) | `control/permissions.rs:86-101` | Symlink pendente no write scope escapa do checkout |
 | R1-02 | P2 | confirmado | confirmado | `session_store/upsert.rs:153-163` | Autosave de uma janela reverte metadados salvos em outra |
 | R1-03 | P2 | confirmado | confirmado | `session_store/records.rs:124-162` | Sessão apagada reaparece pelo autosave de outra janela |
 | R1-04 | P2 | confirmado | confirmado | `session_store/workspace.rs:24-39,192-214` | `in_flight` global: duas janelas apagam os refs uma da outra |
@@ -91,7 +91,7 @@ backlog) e o commit correspondente quando fechado.
 
 | ID | Sev. | Confiança | Status | Local | Defeito |
 | --- | --- | --- | --- | --- | --- |
-| F2-01 | P1 | confirmado | **corrigindo** | `HtmlFilePreview.tsx:94-118`, `htmlPreview.ts:37-75` | HTML não confiável abre URL externa sozinho via `postMessage` |
+| F2-01 | P1 | confirmado | **corrigido** (`6ca421b`) | `HtmlFilePreview.tsx:94-118`, `htmlPreview.ts:37-75` | HTML não confiável abre URL externa sozinho via `postMessage` |
 | F2-02 | P2 | confirmado | confirmado | `chatBackground/config.ts:346-372` | Reset/quantidade 0 do tint volta ao reabrir |
 | F2-03 | P2 | confirmado | confirmado | `chatBackground/profiles.ts:170-200` | Criar/renomear perfil “funciona” mas não persiste |
 | F2-04 | P2 | confirmado | confirmado | `chatBackground/legacy.ts:15-41` | Migração apaga chaves antigas sem converter imagem/efeito |
@@ -114,7 +114,8 @@ backlog) e o commit correspondente quando fechado.
 | R3-01 | `185165e` | cargo test worktrees 11, fmt, clippy |
 | R1-01 | pendente | — |
 | R3-03 | pendente | — |
-| F2-01 | pendente | — |
+| F2-01 | `6ca421b` | 333 testes files/artifacts, cargo html_frame 4, tsc test, clippy |
+| R1-01 | `3c9f2b9` | cargo test control 15, rustfmt, clippy |
 
 ## Fila P2 confirmada
 
