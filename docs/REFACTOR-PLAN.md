@@ -471,3 +471,19 @@ Próxima fila — Onda 21 (última): `attachments.ts` (616), `skills.ts` (614), 
 Gate: `check:all` verde (631 arquivos / 5.046 testes; Rust 789; browser 6/6; boundaries 24/24).
 
 Próxima fila — Onda 22 (fechamento): `platform/tauri/fs.ts` (606) e `ProvidersPage.tsx` (603). Depois disso, nenhum módulo de produção fica acima de 600 linhas, exceto `lib.rs` (raiz de módulos/`generate_handler`).
+
+### Onda 22 (fechamento)
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `platform/tauri/fs.ts` | 606 | **37** + 3 módulos | `f2abff9` |
+| `ProvidersPage.tsx` | 603 | **31** + 6 módulos | `b73452c` |
+
+Gate: `check:all` verde (631 arquivos / 5.046 testes; Rust 789; browser 6/6; boundaries 24/24).
+
+## Status final
+
+- Nenhum arquivo de produção TypeScript acima de 600 linhas. O maior é `orchestrationControl.ts`, com 598.
+- O maior arquivo Rust é `lib.rs` (626), que permanece como raiz de módulos e `generate_handler`; o maior módulo funcional é `session_store/search.rs` (562).
+- `App.tsx` caiu de 7.990 para 11 linhas; `Workspace`, `Sidebar`, `ProjectRail`, `PaneTree`, `TitleBar`, `Composer`, `SessionBody` e `RemoteSession` operam como fachadas/composições.
+- O plano foi executado em 22 ondas, com gate local e CI verdes em todas as publicações.
