@@ -26,6 +26,7 @@ import {
   isLiveHarness,
   queueHarnessTurn,
   steerHarnessTurn,
+  TurnNotReadyError,
 } from "../../../integrations/harness";
 import { userTurnCards } from "../../model/submissionFacts";
 import type { SubmissionPlan } from "./types";
@@ -399,6 +400,13 @@ export function admitBusySubmission(input: QueueSubmission): QueueAdmission {
   }
   input.dismissNoticesForContinuedSession(sessionId);
   const cards = userTurnCards(plan.noteCard);
+  const queued = options?.queuedMessageId
+    ? current.queuedMessages?.find(
+        (message) => message.id === options.queuedMessageId,
+      )
+    : undefined;
+  const gen = input.turnGen.current.get(sessionId);
+  let optimisticBlockId: string | undefined;
   const nextSessions = input.sessionsRef.current.map((session) => {
     if (session.id !== sessionId) return session;
     let next: Session = {
@@ -410,18 +418,82 @@ export function admitBusySubmission(input: QueueSubmission): QueueAdmission {
     if (options?.queuedMessageId) {
       next = dequeueQueuedMessage(next, options.queuedMessageId);
     }
-    return appendSteerUser(next, plan.submittedText, plan.visible, cards);
+    const appended = appendSteerUser(
+      next,
+      plan.submittedText,
+      plan.visible,
+      cards,
+    );
+    optimisticBlockId = appended.blocks[appended.blocks.length - 1]?.id;
+    return appended;
   });
   input.sessionsRef.current = nextSessions;
   input.setSessions(nextSessions);
+  const isCurrentTurn = () => {
+    const session = input.sessionsRef.current.find(
+      (entry) => entry.id === sessionId,
+    );
+    return (
+      input.turnGen.current.get(sessionId) === gen &&
+      !!session &&
+      session.busy &&
+      !session.pendingSwitch
+    );
+  };
+  // The optimistic block only previews a steer the provider has not confirmed.
+  // On failure it goes away and the queued row returns to the head with the
+  // error, so retrying sends it again instead of leaving a ghost turn behind.
+  const restore = (failure?: { error: string } | { deferred: true }): void => {
+    const blockId = optimisticBlockId;
+    const updated = input.sessionsRef.current.map((session) => {
+      if (session.id !== sessionId) return session;
+      let next =
+        blockId === undefined
+          ? session
+          : {
+              ...session,
+              blocks: session.blocks.filter((block) => block.id !== blockId),
+            };
+      if (queued) {
+        next = {
+          ...next,
+          queuedMessages: [
+            failure && "error" in failure
+              ? { ...queued, error: failure.error }
+              : queued,
+            ...(next.queuedMessages ?? []).filter(
+              (entry) => entry.id !== queued.id,
+            ),
+          ],
+          ...(failure && "error" in failure
+            ? { queueStatus: "paused" as const }
+            : {}),
+        };
+      }
+      if (failure && "deferred" in failure) {
+        next = { ...next, turnReady: false };
+      }
+      return next;
+    });
+    input.sessionsRef.current = updated;
+    input.setSessions(updated);
+  };
   void (async () => {
     try {
       const prepared = await prepareAttachments(attachments);
+      if (!isCurrentTurn()) {
+        restore();
+        return;
+      }
       const prompt = await preparePrompt(plan.harnessText, {
         harness: current.harness,
         sessionId,
         cwd: plan.initialWorkCwd,
       });
+      if (!isCurrentTurn()) {
+        restore();
+        return;
+      }
       await steerHarnessTurn({
         harness: current.harness,
         sessionId,
@@ -436,10 +508,19 @@ export function admitBusySubmission(input: QueueSubmission): QueueAdmission {
         skillIds: prompt.skillIds,
       });
     } catch (error: unknown) {
+      if (!isCurrentTurn()) {
+        restore();
+        return;
+      }
+      if (error instanceof TurnNotReadyError) {
+        restore({ deferred: true });
+        return;
+      }
       const message =
         error instanceof Error
           ? error.message
           : `${current.harness} could not steer the active turn`;
+      restore({ error: message });
       input.enqueueHarnessEvent(sessionId, {
         type: "session.error",
         message,

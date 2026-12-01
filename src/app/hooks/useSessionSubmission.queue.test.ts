@@ -278,6 +278,51 @@ describe("useSessionSubmit steer characterization", () => {
     });
   });
 
+  it("returns a rejected queued steer to the queue and drops the ghost block", async () => {
+    const steerTurn = vi.fn(async () => {
+      throw new Error("provider lost");
+    });
+    registerHarness(adapter({ steerTurn }));
+    const row = queuedMessage({ id: "q1", text: "steer queued" });
+    const initialBlocks = [
+      block({ id: "u0", text: "earlier question" }),
+      block({ id: "a0", role: "assistant", text: "earlier answer" }),
+    ];
+    const mounted = makeDeps([
+      session({
+        busy: true,
+        turnReady: true,
+        queueStatus: "active",
+        blocks: initialBlocks,
+        queuedMessages: [row],
+      }),
+    ]);
+    const submit = mountSubmit(root, mounted.deps);
+
+    await expect(
+      submit.send(SESSION_ID, row.text, [], {
+        projectLocationReady: true,
+        queuedMessageId: row.id,
+        followUpBehavior: "steer",
+      }),
+    ).resolves.toBe(true);
+    await waitFor(() =>
+      expect(mounted.sessionsRef.current[0]!.queueStatus).toBe("paused"),
+    );
+
+    const updated = mounted.sessionsRef.current[0]!;
+    expect(updated.queuedMessages?.[0]).toMatchObject({
+      id: "q1",
+      text: "steer queued",
+      error: "provider lost",
+    });
+    expect(updated.blocks).toEqual(initialBlocks);
+    expect(mounted.enqueueHarnessEvent).toHaveBeenCalledWith(SESSION_ID, {
+      type: "session.error",
+      message: "provider lost",
+    });
+  });
+
   it("refuses to steer a harness without live follow-ups and leaves no block", async () => {
     const steerTurn = vi.fn(async () => undefined);
     registerHarness(adapter({ canSteer: false, steerTurn }));

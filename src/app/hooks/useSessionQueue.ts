@@ -174,7 +174,9 @@ export function useSessionQueue(deps: SessionQueueDeps) {
               },
             );
             // A preflight rejection must not repeatedly retry or hide the message.
-            if (!accepted && monoForSession(session.id)) {
+            // Pause for every session, not just Monos: an active but undispatched
+            // head would otherwise wait forever with no error and no new sweep.
+            if (!accepted) {
               const current = sessionsRef.current.find(
                 (entry) => entry.id === session.id,
               );

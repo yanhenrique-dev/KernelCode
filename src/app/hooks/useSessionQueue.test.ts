@@ -15,7 +15,7 @@ import { useSessionQueue, type SessionQueueDeps } from "./useSessionQueue";
 
 vi.mock("../../shared/lib/locale", () => ({
   useLocale: () => ({ t: (key: string) => key }),
-  t: (key: string) => key,
+  t: (localeOrKey: string, key?: string) => key ?? localeOrKey,
   loadLocale: () => "en",
 }));
 
@@ -149,6 +149,29 @@ describe("useSessionQueue dispatch", () => {
     expect(mounted.sessionsRef.current[0].queuedMessages?.[0].error).toBe(
       "provider down",
     );
+  });
+
+  it("pauses an active queue when a non-Mono dispatch is rejected", async () => {
+    const submitSession = vi.fn(async () => false);
+    const mounted = mount(
+      [
+        session({
+          queueStatus: "active",
+          queuedMessages: [message()],
+        }),
+      ],
+      { submitSession },
+    );
+
+    await vi.waitFor(() => expect(submitSession).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(mounted.sessionsRef.current[0].queueStatus).toBe("paused"),
+    );
+    expect(mounted.sessionsRef.current[0].queuedMessages?.[0]).toMatchObject({
+      id: "m1",
+      error: "app.gate.delivery.unavailable",
+    });
+    expect(submitSession).toHaveBeenCalledTimes(1);
   });
 
   it("keeps a paused queue idle", async () => {
