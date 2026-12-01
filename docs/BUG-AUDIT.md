@@ -59,10 +59,10 @@ backlog) e o commit correspondente quando fechado.
 | R1-02 | P2 | confirmado | confirmado | `session_store/upsert.rs:153-163` | Autosave de uma janela reverte metadados salvos em outra |
 | R1-03 | P2 | confirmado | confirmado | `session_store/records.rs:124-162` | Sessão apagada reaparece pelo autosave de outra janela |
 | R1-04 | P2 | confirmado | confirmado | `session_store/workspace.rs:24-39,192-214` | `in_flight` global: duas janelas apagam os refs uma da outra |
-| R1-05 | P2 | confirmado | confirmado | `autostart.rs:74-85,133-146` | `Hidden=true` é reescrito sem `Hidden` e volta a ligar |
+| R1-05 | P2 | confirmado | **corrigindo** | `autostart.rs:74-85,133-146` | `Hidden=true` é reescrito sem `Hidden` e volta a ligar |
 | R1-06 | P2 | confirmado | confirmado | `app_paths.rs:63-82` | Token/config escrito direto: truncado ou parcial em corrida |
 | R1-07 | P2 | confirmado | confirmado | `control/commands.rs:108-112` | Falha ao publicar credencial de controle é engolida |
-| R1-08 | P2 | confirmado | **corrigindo** | `session_store/records.rs`, `fs/files/assets.rs:193-211` | Delete de sessão apaga imagem de outra sessão |
+| R1-08 | P2 | confirmado | **corrigido** (`cbc9d56`) | `session_store/records.rs`, `fs/files/assets.rs:193-211` | Delete de sessão apaga imagem de outra sessão |
 | R1-09 | P2 | confirmado | confirmado | `session_store/records.rs:36-38,203-207` | `git` roda sob o mutex do store e prende os autosaves |
 | R1-10 | P3 | confirmado | backlog | `control/transport.rs:47-56` | Backpressure descarta conexões sem resposta |
 | R1-11 | P3 | confirmado | backlog | `session_store/workspace.rs:99-108,147-160` | Scope de anexos não é revogado ao fechar a janela |
@@ -79,7 +79,7 @@ backlog) e o commit correspondente quando fechado.
 | R3-05 | P2 | confirmado | **corrigindo** | `work_item_http.rs:73,84-114` | Corpo HTTP sem limite pode esgotar a RAM |
 | R3-06 | P2 | hipótese | hipótese | `jira/issues.rs:59-87` | Paginação pode não terminar |
 | R3-07 | P2 | confirmado | confirmado | `azure_devops/pull_requests.rs:38-46,97-126` | Diff de PR vazio com `truncated=false` |
-| R3-08 | P2 | confirmado | confirmado | `mcp/config.rs:87-101`, `config_edit.rs:261-322` | Symlink `.opencode` grava config global fora do projeto |
+| R3-08 | P2 | confirmado | **corrigindo** | `mcp/config.rs:87-101`, `config_edit.rs:261-322` | Symlink `.opencode` grava config global fora do projeto |
 | R3-09 | P2 | confirmado | confirmado | `fs/github/pulls.rs:74-82` | PR grande (406) falha sem fallback |
 | R3-10 | P3 | confirmado | backlog | `gitlab/merge_requests.rs:167-180` | Contagem de diff ignora linhas `++`/`--` dentro do hunk |
 | R3-11 | P3 | confirmado | backlog | `gitlab/commands.rs:29-37` e pares | Status “conectado” só pela presença do token |
@@ -112,8 +112,6 @@ backlog) e o commit correspondente quando fechado.
 | F1-03, F1-05 | `e8d5819` | 19 testes, 117 vizinhos, ESLint, boundaries |
 | R2-01 | `17db380` | cargo test pty 31, fmt, clippy |
 | R3-01 | `185165e` | cargo test worktrees 11, fmt, clippy |
-| R1-01 | pendente | — |
-| R3-03 | pendente | — |
 | F2-01 | `6ca421b` | 333 testes files/artifacts, cargo html_frame 4, tsc test, clippy |
 | R1-01 | `3c9f2b9` | cargo test control 15, rustfmt, clippy |
 | R2-04, R2-05 | `5870e5b` | cargo test fs_watch 5, cargo test --lib 798, fmt, clippy |
@@ -121,6 +119,7 @@ backlog) e o commit correspondente quando fechado.
 | R2-03 | `3b55295` | cargo test harness 77, fmt, clippy |
 | R3-02 | `dda1b46` | cargo test gitlab 16, cargo test 807, fmt, clippy |
 | F2-07 | `64bd9b4` | 17 testes focados, sessions/ui 612, eslint, boundaries |
+| R1-08 | `cbc9d56` | cargo test session_store 80 + files 48, fmt, clippy |
 
 ## Fila P2 confirmada
 
