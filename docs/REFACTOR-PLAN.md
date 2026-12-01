@@ -351,3 +351,18 @@ Próxima fila — Onda 13: `pacmanArcade.ts` (1.152), `UnifiedDiffView.tsx` (1.0
 Gate: `check:all` verde (626 arquivos / 5.017 testes; Rust 789; browser 6/6; boundaries 24/24).
 
 Próxima fila — Onda 14: `checkpoint/turn.rs` (998), `BtwSheet.tsx` (874), `InboxPrChecks.tsx` (871), `models.ts` (860), `opencodeProtocol.ts` (858) e `editorSearch.ts` (858). Depois: `OrchestrationPreview` (823), `catalog.ts` (829), `skills.rs` (969) e `remote_ssh.rs` (846).
+
+### Onda 14
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `checkpoint/turn.rs` | 998 | **37** + 8 submódulos | `82ba0bc` |
+| `BtwSheet.tsx` | 874 | **166** + 5 módulos | `4e33cc4` |
+| `InboxPrChecks.tsx` | 871 | **208** + 7 módulos | `3811000` |
+| `models.ts` | 860 | **65** + 4 módulos | `263f4b9` |
+| `opencodeProtocol.ts` | 858 | **10** + 4 módulos | `ba8193a` |
+| `editorSearch.ts` | 858 | **25** + 4 módulos | `27465ba` |
+
+Gate: `check:all` verde (626 arquivos / 5.017 testes; Rust 789; browser 6/6; boundaries 24/24).
+
+Próxima fila — Onda 15: `skills.rs` (969), `remote_ssh.rs` (846), `catalog.ts` (829), `OrchestrationPreview.tsx` (823), `controls.tsx` (815) e `tabGroups.ts` (773). Depois: `mono_transcript.rs` (797), `search.rs` (792) e os arquivos restantes na faixa de 700–800.
