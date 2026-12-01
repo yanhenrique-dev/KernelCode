@@ -227,6 +227,75 @@ fn normalizes_host_and_api_suffix() {
 }
 
 #[test]
+fn requires_https_except_for_loopback() {
+    assert_eq!(
+        normalize_gitlab_url("https://gitlab.example.com").unwrap(),
+        "https://gitlab.example.com"
+    );
+    assert_eq!(
+        normalize_gitlab_url("http://localhost:8080").unwrap(),
+        "http://localhost:8080"
+    );
+    assert_eq!(
+        normalize_gitlab_url("http://localhost").unwrap(),
+        "http://localhost"
+    );
+    assert_eq!(
+        normalize_gitlab_url("http://localhost:8080/api/v4/").unwrap(),
+        "http://localhost:8080"
+    );
+    assert_eq!(
+        normalize_gitlab_url("http://[::1]").unwrap(),
+        "http://[::1]"
+    );
+    assert_eq!(
+        normalize_gitlab_url("http://127.0.0.1:3000").unwrap(),
+        "http://127.0.0.1:3000"
+    );
+    assert_eq!(
+        normalize_gitlab_url("http://127.0.0.2:8080").unwrap(),
+        "http://127.0.0.2:8080"
+    );
+    assert_eq!(
+        normalize_gitlab_url("http://[::1]:8080").unwrap(),
+        "http://[::1]:8080"
+    );
+    for url in [
+        "http://gitlab.example.com",
+        "http://192.168.1.10",
+        "http://10.0.0.5:8080",
+        "http://localhost.evil.com",
+    ] {
+        assert_eq!(
+            normalize_gitlab_url(url).unwrap_err().to_string(),
+            "GitLab URL must use HTTPS (HTTP only for loopback)"
+        );
+    }
+}
+
+#[test]
+fn rejects_http_remotes_outside_loopback() {
+    assert_eq!(
+        project_from_remote(
+            "http://127.0.0.1:3000/acme/web.git",
+            "http://127.0.0.1:3000"
+        )
+        .as_deref(),
+        Some("acme/web")
+    );
+    assert!(project_from_remote(
+        "http://gitlab.example.com/acme/web.git",
+        "https://gitlab.example.com"
+    )
+    .is_none());
+    assert!(project_from_remote(
+        "http://192.168.1.10/acme/web.git",
+        "https://gitlab.example.com"
+    )
+    .is_none());
+}
+
+#[test]
 fn reads_https_and_ssh_project_remotes() {
     assert_eq!(
         project_from_remote(
@@ -272,6 +341,25 @@ fn reads_relative_url_root_remotes() {
         "https://code.example.com/gitlab"
     )
     .is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn repo_resolution_rejects_a_cleartext_http_remote() {
+    let git = planted_git::real_git();
+    let repo = planted_git::TempRepo::new("gitlab-r3-02");
+    planted_git::init_repo(
+        repo.path(),
+        &git,
+        "http://gitlab.example.com/acme/platform/web.git",
+    );
+
+    let error = super::remote::gitlab_repo_for(repo.path(), "https://gitlab.example.com")
+        .expect_err("an HTTP remote must not identify the GitLab project");
+    assert_eq!(
+        error.to_string(),
+        "No GitLab remote matches the configured host"
+    );
 }
 
 #[test]

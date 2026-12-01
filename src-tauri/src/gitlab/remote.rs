@@ -26,7 +26,7 @@ pub(super) fn normalize_gitlab_url(raw: &str) -> AppResult<String> {
     } else {
         format!("https://{raw}")
     };
-    let (_, rest) = value
+    let (scheme, rest) = value
         .split_once("://")
         .ok_or_else(|| "GitLab URL must use HTTP or HTTPS".to_string())?;
     let path = rest.split_once('/').map(|(_, path)| path).unwrap_or("");
@@ -46,9 +46,28 @@ pub(super) fn normalize_gitlab_url(raw: &str) -> AppResult<String> {
     {
         return Err("GitLab URL is invalid".into());
     }
+    // The PAT travels in the `PRIVATE-TOKEN` header on every request, so a
+    // public HTTP host would leak it in clear text. Loopback is the only HTTP
+    // exception, matching the remote connection endpoint rule.
+    if scheme == "http" && !is_loopback_http_url(&value)? {
+        return Err("GitLab URL must use HTTPS (HTTP only for loopback)".into());
+    }
     let normalized = value.trim_end_matches('/');
     let normalized = normalized.strip_suffix("/api/v4").unwrap_or(normalized);
     Ok(normalized.trim_end_matches('/').to_string())
+}
+
+fn is_loopback_http_url(value: &str) -> AppResult<bool> {
+    let url = url::Url::parse(value).map_err(|_| "GitLab URL is invalid")?;
+    Ok(url.host().is_some_and(host_is_loopback))
+}
+
+fn host_is_loopback(host: url::Host<&str>) -> bool {
+    match host {
+        url::Host::Domain(host) => host.eq_ignore_ascii_case("localhost"),
+        url::Host::Ipv4(host) => host.is_loopback(),
+        url::Host::Ipv6(host) => host.is_loopback(),
+    }
 }
 
 pub(super) fn encode_path_component(value: &str) -> String {
@@ -214,14 +233,25 @@ fn configured_remote(url: &str) -> Option<ConfiguredRemote> {
 
 fn remote_authority_path(remote: &str) -> Option<(String, String)> {
     let remote = remote.trim();
-    if let Some((_, rest)) = remote.split_once("://") {
+    if let Some((scheme, rest)) = remote.split_once("://") {
         let (authority, path) = rest.split_once('/')?;
         let authority = authority.rsplit('@').next()?.to_ascii_lowercase();
+        // Match the configure-time rule: a public cleartext HTTP remote must
+        // not identify the project, while an HTTP loopback instance still can.
+        if scheme.eq_ignore_ascii_case("http") && !authority_is_loopback(&authority) {
+            return None;
+        }
         return Some((authority, path.to_string()));
     }
     let (user_host, path) = remote.split_once(':')?;
     let authority = user_host.rsplit('@').next()?.to_ascii_lowercase();
     Some((authority, path.to_string()))
+}
+
+fn authority_is_loopback(authority: &str) -> bool {
+    url::Url::parse(&format!("http://{authority}"))
+        .ok()
+        .is_some_and(|url| url.host().is_some_and(host_is_loopback))
 }
 
 fn host_without_port(authority: &str) -> String {
