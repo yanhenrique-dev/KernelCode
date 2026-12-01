@@ -60,7 +60,7 @@ backlog) e o commit correspondente quando fechado.
 | R1-03 | P2 | confirmado | confirmado | `session_store/records.rs:124-162` | Sessão apagada reaparece pelo autosave de outra janela |
 | R1-04 | P2 | confirmado | confirmado | `session_store/workspace.rs:24-39,192-214` | `in_flight` global: duas janelas apagam os refs uma da outra |
 | R1-05 | P2 | confirmado | **corrigido** (`462e1b0`) | `autostart.rs:74-85,133-146` | `Hidden=true` é reescrito sem `Hidden` e volta a ligar |
-| R1-06 | P2 | confirmado | confirmado | `app_paths.rs:63-82` | Token/config escrito direto: truncado ou parcial em corrida |
+| R1-06 | P2 | confirmado | **corrigido** (`5434215`) | `app_paths.rs:63-82` | Token/config escrito direto: truncado ou parcial em corrida |
 | R1-07 | P2 | confirmado | confirmado | `control/commands.rs:108-112` | Falha ao publicar credencial de controle é engolida |
 | R1-08 | P2 | confirmado | **corrigido** (`cbc9d56`) | `session_store/records.rs`, `fs/files/assets.rs:193-211` | Delete de sessão apaga imagem de outra sessão |
 | R1-09 | P2 | confirmado | confirmado | `session_store/records.rs:36-38,203-207` | `git` roda sob o mutex do store e prende os autosaves |
@@ -76,7 +76,7 @@ backlog) e o commit correspondente quando fechado.
 | R3-02 | P1 | confirmado | **corrigido** (`dda1b46`) | `gitlab/remote.rs:21-27` | PAT do GitLab trafega em HTTP claro |
 | R3-03 | P1 | confirmado | **corrigido** (`e068deb`) | `gitlab/remote.rs:128-133`, `azure_devops/remote.rs:160-165` | PATH relativo executa o `git` plantado no repositório |
 | R3-04 | P2 | hipótese | hipótese | `azure_devops/http.rs:60-103` | Config “conectada” com PAT inválido/anônimo; 203 vira JSON inválido |
-| R3-05 | P2 | confirmado | **corrigindo** | `work_item_http.rs:73,84-114` | Corpo HTTP sem limite pode esgotar a RAM |
+| R3-05 | P2 | confirmado | **corrigido** (`b002a46`) | `work_item_http.rs:73,84-114` | Corpo HTTP sem limite pode esgotar a RAM |
 | R3-06 | P2 | hipótese | hipótese | `jira/issues.rs:59-87` | Paginação pode não terminar |
 | R3-07 | P2 | confirmado | confirmado | `azure_devops/pull_requests.rs:38-46,97-126` | Diff de PR vazio com `truncated=false` |
 | R3-08 | P2 | confirmado | **corrigido** (`7da36b6`) | `mcp/config.rs:87-101`, `config_edit.rs:261-322` | Symlink `.opencode` grava config global fora do projeto |
@@ -94,7 +94,7 @@ backlog) e o commit correspondente quando fechado.
 | F2-01 | P1 | confirmado | **corrigido** (`6ca421b`) | `HtmlFilePreview.tsx:94-118`, `htmlPreview.ts:37-75` | HTML não confiável abre URL externa sozinho via `postMessage` |
 | F2-02 | P2 | confirmado | confirmado | `chatBackground/config.ts:346-372` | Reset/quantidade 0 do tint volta ao reabrir |
 | F2-03 | P2 | confirmado | confirmado | `chatBackground/profiles.ts:170-200` | Criar/renomear perfil “funciona” mas não persiste |
-| F2-04 | P2 | confirmado | confirmado | `chatBackground/legacy.ts:15-41` | Migração apaga chaves antigas sem converter imagem/efeito |
+| F2-04 | P2 | confirmado | **corrigindo** | `chatBackground/legacy.ts:15-41` | Migração apaga chaves antigas sem converter imagem/efeito |
 | F2-05 | P2 | confirmado | confirmado | `chatBackground/config.ts:334-343` | Falha de `localStorage` é ignorada; config some no restart |
 | F2-06 | P2 | confirmado | confirmado | `HtmlFilePreview.tsx:55-80` | Preview HTML re-prepara a cada tecla mesmo invisível |
 | F2-07 | P2 | confirmado | **corrigido** (`64bd9b4`) | `sessions/data/linkPreview.ts:31-35,116-137` | `trimUrlPunctuation` é O(n²) e congela o render |
@@ -124,6 +124,8 @@ backlog) e o commit correspondente quando fechado.
 | F2-08 | `18c2602` | 44 testes focados, 443 model, eslint, boundaries |
 | R1-05 | `462e1b0` | cargo test autostart 14, fmt, clippy |
 | R3-08 | `7da36b6` | cargo test mcp 29, fmt, clippy |
+| R1-06 | `5434215` | cargo test app_paths 8, forges, fmt, clippy |
+| R3-05 | `b002a46` | cargo test work_item_http 8, cargo test 831, fmt, clippy |
 
 ## Fila P2 confirmada
 
