@@ -113,27 +113,60 @@ function decodePathPart(value: string): string {
   }
 }
 
+const TRAILING_PUNCTUATION = ".,!;:";
+
+/**
+ * Trim sentence punctuation and the unmatched closing-bracket suffix from a
+ * matched URL. One forward pass counts every bracket, so a message ending in
+ * thousands of `)` stays linear instead of rescanning a shrinking prefix.
+ */
 function trimUrlPunctuation(value: string): string {
   let end = value.length;
-  while (end > 0 && /[.,!;:]/.test(value[end - 1])) end -= 1;
+  while (end > 0 && TRAILING_PUNCTUATION.includes(value[end - 1])) end -= 1;
 
-  for (const [opening, closing] of [
-    ["(", ")"],
-    ["[", "]"],
-    ["{", "}"],
-  ]) {
-    while (
-      value.slice(0, end).endsWith(closing) &&
-      count(value.slice(0, end), closing) > count(value.slice(0, end), opening)
-    ) {
+  let roundOpen = 0;
+  let roundClose = 0;
+  let squareOpen = 0;
+  let squareClose = 0;
+  let curlyOpen = 0;
+  let curlyClose = 0;
+  for (let index = 0; index < end; index += 1) {
+    switch (value[index]) {
+      case "(":
+        roundOpen += 1;
+        break;
+      case ")":
+        roundClose += 1;
+        break;
+      case "[":
+        squareOpen += 1;
+        break;
+      case "]":
+        squareClose += 1;
+        break;
+      case "{":
+        curlyOpen += 1;
+        break;
+      case "}":
+        curlyClose += 1;
+        break;
+    }
+  }
+
+  // Removing a closing bracket never changes another pair's counts, so the
+  // single count pass above stays valid as `end` moves left.
+  for (const [openingCount, closingCount, closing] of [
+    [roundOpen, roundClose, ")"],
+    [squareOpen, squareClose, "]"],
+    [curlyOpen, curlyClose, "}"],
+  ] as const) {
+    let unmatched = closingCount - openingCount;
+    while (unmatched > 0 && end > 0 && value[end - 1] === closing) {
       end -= 1;
+      unmatched -= 1;
     }
   }
   return value.slice(0, end);
-}
-
-function count(value: string, character: string): number {
-  return value.split(character).length - 1;
 }
 
 export function fetchLinkPreviewMetadata(

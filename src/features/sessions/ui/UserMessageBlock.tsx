@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ArrowUp, ChevronRight, CircleDashed, Trash2 } from "../../../shared/ui/icons";
 import { getIntlLocale, useLocale } from "../../../shared/lib/locale";
@@ -85,7 +85,13 @@ export function UserMessageBlock({
     card && card.kind !== "handoff"
       ? ""
       : visibleUserPrompt(kernelcode ? operatorUserPrompt(block) : block.text);
-  const messageLink = text ? parseUserMessageLink(text) : null;
+  // Every re-render used to re-parse the whole message, and a long run of
+  // trailing punctuation is retained by historical turns. The parse depends
+  // only on `text`, so reuse it across delivery, layout and hover renders.
+  const messageLink = useMemo(
+    () => (text ? parseUserMessageLink(text) : null),
+    [text],
+  );
   const displayText = messageLink
     ? `${messageLink.beforeText}${messageLink.afterText}`
     : text;
