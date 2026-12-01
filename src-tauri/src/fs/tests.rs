@@ -2497,6 +2497,171 @@ fn parse_github_pr_oids_reads_base_and_head() {
     );
 }
 
+fn github_pr_diff_json(base: &str, head: &str) -> String {
+    format!(
+        r#"{{
+            "additions": 4,
+            "deletions": 2,
+            "files": [{{"path": "src/lib.rs", "additions": 4, "deletions": 2}}],
+            "baseRefOid": "{base}",
+            "headRefOid": "{head}"
+        }}"#
+    )
+}
+
+#[test]
+fn github_pr_diff_keeps_the_gh_patch_when_it_succeeds() {
+    let patch = "diff --git a/src/lib.rs b/src/lib.rs\n-old\n+new\n";
+    let diff = github_pr_diff_from_meta(
+        &github_pr_diff_json("aaa111", "bbb222"),
+        false,
+        "acme/web",
+        7,
+        || Ok(patch.to_string()),
+        |_, _| panic!("the local fallback must not run for a successful gh diff"),
+    )
+    .unwrap();
+    assert_eq!(diff.patch, patch);
+    assert!(!diff.truncated);
+    assert_eq!(diff.files.len(), 1);
+}
+
+#[test]
+fn github_pr_diff_falls_back_when_gh_reports_too_large() {
+    let diff = github_pr_diff_from_meta(
+        &github_pr_diff_json("aaa111", "bbb222"),
+        false,
+        "acme/web",
+        7,
+        || {
+            Err(
+                "HTTP 406: Sorry, the diff exceeded the maximum number of files (300). (too_large)"
+                    .into(),
+            )
+        },
+        |base, head| {
+            assert_eq!((base, head), ("aaa111", "bbb222"));
+            Ok((
+                "diff --git a/src/lib.rs b/src/lib.rs\n-old\n+new\n".into(),
+                false,
+            ))
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        diff.patch,
+        "diff --git a/src/lib.rs b/src/lib.rs\n-old\n+new\n"
+    );
+    assert!(!diff.truncated);
+    assert_eq!(diff.files.len(), 1);
+}
+
+#[test]
+fn github_pr_diff_guides_the_user_when_the_too_large_fallback_fails() {
+    let error = github_pr_diff_from_meta(
+        &github_pr_diff_json("aaa111", "bbb222"),
+        false,
+        "acme/web",
+        7,
+        || Err("HTTP 406: Sorry, the diff exceeded the maximum number of lines (20000). (too_large)".into()),
+        |_, _| Err("Missing git commit aaa111. Fetch the pull request refs and try again.".into()),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("Pull request #7 is too large"), "{error}");
+    assert!(
+        error.contains("https://github.com/acme/web/pull/7"),
+        "{error}"
+    );
+    assert!(!error.contains("HTTP 406"), "{error}");
+    assert!(!error.contains("Missing git commit"), "{error}");
+}
+
+#[test]
+fn github_pr_diff_recognizes_a_plain_http_406_refusal() {
+    let diff = github_pr_diff_from_meta(
+        &github_pr_diff_json("aaa111", "bbb222"),
+        false,
+        "acme/web",
+        7,
+        || Err("HTTP 406: diff unavailable".into()),
+        |_, _| Ok(("local patch".into(), false)),
+    )
+    .unwrap();
+    assert_eq!(diff.patch, "local patch");
+}
+
+#[test]
+fn github_pr_diff_propagates_unrelated_gh_errors() {
+    let error = github_pr_diff_from_meta(
+        &github_pr_diff_json("aaa111", "bbb222"),
+        false,
+        "acme/web",
+        7,
+        || Err("error connecting to api.github.com".into()),
+        |_, _| panic!("only a size refusal may trigger the local fallback"),
+    )
+    .unwrap_err()
+    .to_string();
+    assert_eq!(error, "error connecting to api.github.com");
+}
+
+#[test]
+fn github_pr_diff_caps_a_truncated_fallback_patch() {
+    const MAX_PR_DIFF_BYTES: usize = 2 * 1024 * 1024;
+    let patch = "x".repeat(MAX_PR_DIFF_BYTES + 1);
+    let diff = github_pr_diff_from_meta(
+        &github_pr_diff_json("aaa111", "bbb222"),
+        false,
+        "acme/web",
+        7,
+        || Err("HTTP 406: too_large".into()),
+        |_, _| Ok((patch, false)),
+    )
+    .unwrap();
+    assert!(diff.truncated);
+    assert_eq!(diff.patch, "");
+}
+
+#[test]
+fn github_pr_diff_marks_a_real_full_context_fallback_as_truncated() {
+    const MAX_PR_DIFF_BYTES: usize = 2 * 1024 * 1024;
+    let dir = tmp("github-pr-fallback-cap");
+    let line = "a".repeat(1024);
+    let original = (0..(MAX_PR_DIFF_BYTES / 1024 + 64))
+        .map(|_| format!("{line}\n"))
+        .collect::<String>();
+    if !init_git_commit(&dir.0, &[("big.txt", &original)]) {
+        return;
+    }
+    let base = git_run(&dir.0, &["rev-parse", "HEAD"])
+        .unwrap()
+        .trim()
+        .to_string();
+    let updated = original.replacen(&line, &"b".repeat(1024), 1);
+    std::fs::write(dir.0.join("big.txt"), updated).unwrap();
+    if !git(&dir.0, &["add", "."]) || !git(&dir.0, &["commit", "-m", "edit"]) {
+        return;
+    }
+    let head = git_run(&dir.0, &["rev-parse", "HEAD"])
+        .unwrap()
+        .trim()
+        .to_string();
+
+    let diff = github_pr_diff_from_meta(
+        &github_pr_diff_json(&base, &head),
+        false,
+        "acme/web",
+        7,
+        || Err("HTTP 406: Sorry, the diff is too large. (too_large)".into()),
+        |base, head| git_diff_full_context(&dir.0, base, head),
+    )
+    .unwrap();
+    assert!(diff.truncated);
+    assert_eq!(diff.patch, "");
+    assert_eq!(diff.files.len(), 1);
+}
+
 #[test]
 fn github_status_context_keeps_its_report_time() {
     let checks = parse_github_pr_checks(
