@@ -180,11 +180,9 @@ fn pty_write_channel_preserves_order_and_bounds_memory() {
         "a full queue must block the submitter"
     );
     drop(rx);
-    thread::sleep(Duration::from_millis(30));
-    assert!(
-        done_rx.try_recv().is_ok(),
-        "the blocked submit must error when the writer is gone"
-    );
+    done_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("the blocked submit must error when the writer is gone");
 
     // Order: five payloads through a two-slot queue with a draining
     // writer arrive one by one, in submission order.
