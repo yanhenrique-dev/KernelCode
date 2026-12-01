@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { McpSettings } from "./McpSettings";
 import { clearMcpSettingsCache } from "../data/mcpSettingsCache";
+import { revealPath } from "../../../platform/tauri/fs";
 
 const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -35,6 +36,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   invoke.mockReset();
+  vi.mocked(revealPath).mockReset().mockResolvedValue(undefined);
   invoke.mockImplementation(async (command: string) =>
     command === "mcp_discover"
       ? [
@@ -302,6 +304,46 @@ it("warns about environment secrets in a project MCP config", async () => {
   )!;
   await act(async () => user.click());
   expect(document.body.querySelector('[role="status"]')).toBeNull();
+});
+
+it("reveals a config file and surfaces a reveal failure", async () => {
+  await act(async () =>
+    root.render(createElement(McpSettings, { cwd: "/repo" })),
+  );
+  await act(async () => buttonWith("Show config").click());
+  expect(revealPath).toHaveBeenCalledWith("/repo/.mcp.json");
+
+  vi.mocked(revealPath).mockRejectedValueOnce(new Error("reveal boom"));
+  await act(async () => buttonWith("Show config").click());
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    "reveal boom",
+  );
+});
+
+it("surfaces sign-in failures", async () => {
+  invoke.mockImplementation(async (command: string) => {
+    if (command === "mcp_discover") {
+      return [
+        {
+          provider: "opencode",
+          name: "sentry",
+          scope: "user",
+          configPath: "/home/.opencode/sentry.json",
+          transport: "http",
+        },
+      ];
+    }
+    if (command === "mcp_provider_login") throw new Error("login boom");
+    return undefined;
+  });
+  await act(async () =>
+    root.render(createElement(McpSettings, { cwd: "/repo" })),
+  );
+  await act(async () => buttonWith("Sign in").click());
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    "login boom",
+  );
+  expect(buttonWith("Sign in").disabled).toBe(false);
 });
 
 it("warns about headers in a single project MCP server object", async () => {
