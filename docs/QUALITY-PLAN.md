@@ -140,7 +140,7 @@ Rust: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warning
 | 24 — auditoria frontend | concluída | — | 2 relatórios (F1/F2) |
 | 25 — correções | concluída (2 P2 em backlog) | 26 fixes | check:all + browser |
 | 26 — clean code 500–600 | concluída (28/28) | 28 commits | 5.291 testes + browser |
-| 27 — clean code 400–500 | pendente | — | — |
+| 27 — clean code 400–500 | em execução (8/44 + queue) | 9 commits | 5.411 testes + browser |
 | 28 — endurecimento | pendente | — | — |
 
 ### Onda 25 — resultado
@@ -187,5 +187,27 @@ Rust: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warning
 Gate: **666 arquivos / 5.291 testes**; Rust **858**; browser **6/6**;
 boundaries **24/24**. Nenhum desses 28 arquivos passa de 400 linhas.
 
-Próximo: Onda 27 (arquivos de 400–500 linhas), com a mesma regra de extração
-por responsabilidade e decisão registrada quando o split não reduzir custo real.
+### Onda 27 — parcial (8/44 + queue)
+
+| Arquivo | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `queue.ts` (>500) | 532 | **20** + 6 módulos | `0403a16` |
+| `MonoComposer.tsx` | 498 | **179** + 5 módulos | `6b4d009` |
+| `automations.ts` | 497 | **56** + 5 módulos | `3907913` |
+| `pixels.ts` | 490 | **69** + 4 módulos | `43e7309` |
+| `TerminalView.tsx` | 480 | **141** + 5 módulos | `1b400a3` |
+| `handoff.ts` | 480 | **40** + 6 módulos | `c3142e9` |
+| `SurfaceTabs.tsx` | 479 | **60** + 7 módulos | `177c1da` |
+| `monoPanelParts.tsx` | 477 | **17** + 3 módulos | `9c5edba` |
+| `FilePicker.tsx` | 476 | **107** + 3 módulos | `e87e20b` |
+
+Gate: **675 arquivos / 5.411 testes**; Rust **858**; browser **6/6**;
+boundaries **24/24**.
+
+Também estabilizei o teste de backpressure do PTY, que falhava sob carga por
+usar uma espera fixa de 30 ms (`86f15a0`).
+
+Estado dos arquivos de produção: nenhum funcional acima de 500; o único acima
+de 500 é o dicionário `ptBR/shell.ts` (509). Restam 36 arquivos entre 400 e 500
+para completar a Onda 27, além da Onda 28 (revisão dos `catch` silenciosos e
+fechamento).
