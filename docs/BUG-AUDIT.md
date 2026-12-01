@@ -78,7 +78,7 @@ backlog) e o commit correspondente quando fechado.
 | R3-04 | P2 | hipótese | hipótese | `azure_devops/http.rs:60-103` | Config “conectada” com PAT inválido/anônimo; 203 vira JSON inválido |
 | R3-05 | P2 | confirmado | **corrigido** (`b002a46`) | `work_item_http.rs:73,84-114` | Corpo HTTP sem limite pode esgotar a RAM |
 | R3-06 | P2 | hipótese | hipótese | `jira/issues.rs:59-87` | Paginação pode não terminar |
-| R3-07 | P2 | confirmado | **corrigindo** | `azure_devops/pull_requests.rs:38-46,97-126` | Diff de PR vazio com `truncated=false` |
+| R3-07 | P2 | confirmado | **corrigido** (`9501511`) | `azure_devops/pull_requests.rs:38-46,97-126` | Diff de PR vazio com `truncated=false` |
 | R3-08 | P2 | confirmado | **corrigido** (`7da36b6`) | `mcp/config.rs:87-101`, `config_edit.rs:261-322` | Symlink `.opencode` grava config global fora do projeto |
 | R3-09 | P2 | confirmado | **corrigindo** | `fs/github/pulls.rs:74-82` | PR grande (406) falha sem fallback |
 | R3-10 | P3 | confirmado | backlog | `gitlab/merge_requests.rs:167-180` | Contagem de diff ignora linhas `++`/`--` dentro do hunk |
@@ -126,6 +126,7 @@ backlog) e o commit correspondente quando fechado.
 | R3-08 | `7da36b6` | cargo test mcp 29, fmt, clippy |
 | R1-06 | `5434215` | cargo test app_paths 8, forges, fmt, clippy |
 | F2-04 | `25a216a` | 104 testes chatBackground, 324 settings, eslint, boundaries |
+| R3-07 | `9501511` | cargo test azure_devops 32, fmt, clippy |
 | R3-05 | `b002a46` | cargo test work_item_http 8, cargo test 831, fmt, clippy |
 
 ## Fila P2 confirmada
