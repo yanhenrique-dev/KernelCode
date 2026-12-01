@@ -304,19 +304,19 @@ fn chooses_existing_opencode_jsonc_and_custom_user_config() {
     std::fs::create_dir_all(&project).unwrap();
     std::fs::write(project.join("opencode.jsonc"), "{}").unwrap();
     assert_eq!(
-        opencode_config_path(&project, "project", None),
+        opencode_config_path(&project, "project", None).unwrap(),
         project.join("opencode.jsonc")
     );
     std::fs::remove_file(project.join("opencode.jsonc")).unwrap();
     std::fs::create_dir_all(project.join(".opencode")).unwrap();
     std::fs::write(project.join(".opencode/opencode.jsonc"), "{}").unwrap();
     assert_eq!(
-        opencode_config_path(&project, "project", None),
+        opencode_config_path(&project, "project", None).unwrap(),
         project.join(".opencode/opencode.jsonc")
     );
     let custom = root.join("custom.jsonc");
     assert_eq!(
-        opencode_config_path(&project, "user", Some(&custom)),
+        opencode_config_path(&project, "user", Some(&custom)).unwrap(),
         custom
     );
     std::fs::remove_dir_all(root).unwrap();
@@ -550,5 +550,108 @@ fn refuses_to_write_through_a_symlinked_config() {
     .unwrap_err();
     assert!(error.to_string().contains("symlinked config"));
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "{}");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+fn add_project_server(project: &Path, name: &str, config: &str) -> crate::error::AppResult<()> {
+    tauri::async_runtime::block_on(super::commands::mcp_add(
+        project.to_string_lossy().into_owned(),
+        "opencode".into(),
+        "project".into(),
+        name.into(),
+        config.into(),
+    ))
+}
+
+#[cfg(unix)]
+#[test]
+fn project_scope_refuses_a_symlinked_opencode_directory() {
+    let root = std::env::temp_dir().join(format!("kernelcode-mcp-link-{}", uuid::Uuid::new_v4()));
+    let project = root.join("project");
+    let global = root.join("global");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::create_dir_all(&global).unwrap();
+    let global_config = global.join("opencode.json");
+    let original = b"{\n  \"mcp\": {\n    \"servers\": {\n      \"keep\": {\"type\": \"local\", \"command\": [\"node\"]}\n    }\n  }\n}\n";
+    std::fs::write(&global_config, original).unwrap();
+    std::os::unix::fs::symlink(&global, project.join(".opencode")).unwrap();
+
+    let result = add_project_server(&project, "docs", r#"{"command":"npx"}"#);
+
+    assert_eq!(
+        std::fs::read(&global_config).unwrap(),
+        original,
+        "the global config must stay byte-for-byte intact"
+    );
+    let error = result.expect_err("a symlinked project config directory must be refused");
+    assert!(
+        error.to_string().contains("symlinked project config"),
+        "{error}"
+    );
+    assert!(!project.join("opencode.json").exists());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn project_scope_refuses_a_symlinked_config_file() {
+    let root = std::env::temp_dir().join(format!("kernelcode-mcp-link-{}", uuid::Uuid::new_v4()));
+    let project = root.join("project");
+    let global = root.join("global");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::create_dir_all(&global).unwrap();
+    let global_config = global.join("opencode.json");
+    let original =
+        b"{\"mcp\":{\"servers\":{\"keep\":{\"type\":\"local\",\"command\":[\"node\"]}}}}\n";
+    std::fs::write(&global_config, original).unwrap();
+    std::os::unix::fs::symlink(&global_config, project.join("opencode.json")).unwrap();
+
+    let result = add_project_server(&project, "docs", r#"{"command":"npx"}"#);
+
+    assert_eq!(
+        std::fs::read(&global_config).unwrap(),
+        original,
+        "the global config must stay byte-for-byte intact"
+    );
+    let error = result.expect_err("a symlinked project config file must be refused");
+    assert!(
+        error.to_string().contains("symlinked project config"),
+        "{error}"
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn project_scope_writes_into_a_real_opencode_directory() {
+    let root = std::env::temp_dir().join(format!("kernelcode-mcp-real-{}", uuid::Uuid::new_v4()));
+    let project = root.join("project");
+    std::fs::create_dir_all(project.join(".opencode")).unwrap();
+    std::fs::write(project.join(".opencode/opencode.json"), "{}").unwrap();
+
+    add_project_server(&project, "docs", r#"{"command":"npx"}"#).unwrap();
+
+    let config = parse_written(&project.join(".opencode/opencode.json"));
+    assert_eq!(
+        config["mcp"]["servers"]["docs"]["command"],
+        serde_json::json!(["npx"])
+    );
+    assert!(!project.join("opencode.json").exists());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn user_scope_keeps_writing_to_its_own_config() {
+    let root = std::env::temp_dir().join(format!("kernelcode-mcp-user-{}", uuid::Uuid::new_v4()));
+    let project = root.join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let custom = root.join("user/opencode.json");
+
+    let path = opencode_config_path(&project, "user", Some(&custom)).unwrap();
+    write_opencode_server(&path, "docs", serde_json::json!({"command": "npx"})).unwrap();
+
+    assert_eq!(
+        parse_written(&custom)["mcp"]["servers"]["docs"]["command"],
+        serde_json::json!(["npx"])
+    );
     std::fs::remove_dir_all(root).unwrap();
 }

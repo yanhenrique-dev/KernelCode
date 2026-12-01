@@ -34,7 +34,7 @@ pub(crate) async fn mcp_add(
             return Err("Invalid OpenCode MCP scope".into());
         }
         let override_path = std::env::var_os("OPENCODE_CONFIG").map(PathBuf::from);
-        let path = opencode_config_path(&project, &scope, override_path.as_deref());
+        let path = opencode_config_path(&project, &scope, override_path.as_deref())?;
         write_opencode_server(&path, &name, server)
     })
     .await

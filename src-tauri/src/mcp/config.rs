@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::opencode_paths;
 
 use super::config_edit::{add_opencode_server, write_json_config};
@@ -75,9 +75,9 @@ pub(super) fn opencode_config_path(
     project: &Path,
     scope: &str,
     override_path: Option<&Path>,
-) -> PathBuf {
+) -> AppResult<PathBuf> {
     if let Some(path) = override_path.filter(|_| scope == "user") {
-        return path.to_path_buf();
+        return Ok(path.to_path_buf());
     }
     let directory = if scope == "user" {
         opencode_paths::opencode_config_dir()
@@ -94,11 +94,46 @@ pub(super) fn opencode_config_path(
             ".opencode/opencode.jsonc",
         ]
     };
-    candidates
-        .iter()
-        .map(|name| directory.join(name))
-        .find(|path| path.exists())
-        .unwrap_or_else(|| directory.join("opencode.json"))
+    for name in candidates {
+        let path = directory.join(name);
+        if scope == "project" {
+            reject_symlinked_project_config(project, &path)?;
+        }
+        if path.exists() {
+            return Ok(path);
+        }
+    }
+    let fallback = directory.join("opencode.json");
+    if scope == "project" {
+        reject_symlinked_project_config(project, &fallback)?;
+    }
+    Ok(fallback)
+}
+
+/// Reject symlinks in any component below `project` before the config is read
+/// or written. `Path::exists()` follows symlinks, so a `.opencode` link to the
+/// user config directory would otherwise redirect a project-scope write into
+/// the global file.
+fn reject_symlinked_project_config(project: &Path, path: &Path) -> AppResult<()> {
+    let relative = path
+        .strip_prefix(project)
+        .map_err(|_| AppError::from("Invalid project config path"))?;
+    let mut current = project.to_path_buf();
+    for part in relative.iter() {
+        current.push(part);
+        match std::fs::symlink_metadata(&current) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                return Err(AppError::from(format!(
+                    "Refusing to write through a symlinked project config: {}",
+                    current.display()
+                )));
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
+            Err(error) => return Err(AppError::from(error.to_string())),
+        }
+    }
+    Ok(())
 }
 
 fn normalize_opencode_server(server: Value) -> AppResult<Value> {
