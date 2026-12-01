@@ -136,9 +136,28 @@ Rust: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warning
 
 | Onda | Status | Commits | Gate |
 | --- | --- | --- | --- |
-| 23 — auditoria Rust | em execução | — | — |
-| 24 — auditoria frontend | em execução | — | — |
-| 25 — correções | pendente | — | — |
-| 26 — clean code 500–600 | pendente | — | — |
+| 23 — auditoria Rust | concluída | — | 3 relatórios (R1/R2/R3) |
+| 24 — auditoria frontend | concluída | — | 2 relatórios (F1/F2) |
+| 25 — correções | concluída (2 P2 em backlog) | 26 fixes | check:all + browser |
+| 26 — clean code 500–600 | em execução (lote A) | `e9f13b8`, `0c3c2d4`, `78b00c2`, `db5ca1a` | 5.104 testes + browser |
 | 27 — clean code 400–500 | pendente | — | — |
 | 28 — endurecimento | pendente | — | — |
+
+### Onda 25 — resultado
+
+- 5 auditorias, 63 achados triados; 32 corrigidos (1 P0, 5 P1, 26 P2 confirmados).
+- 26 commits de correção, todos com teste de regressão.
+- Backlog confirmado: R1-07 (credencial de controle com falha silenciosa) e
+  R2-06 (watcher não se re-arma após `rm -rf`).
+- Hipóteses P2/P3 permanecem registradas em `docs/BUG-AUDIT.md`.
+
+### Onda 26 — lote A
+
+| Arquivo | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `orchestrationControl.ts` | 598 | **114** + 5 módulos | `e9f13b8` |
+| `Popover.tsx` | 588 | **22** + 6 módulos | `0c3c2d4` |
+| `SearchableProjectPicker.tsx` | 597 | **115** + 5 módulos | `78b00c2` |
+| `ProfilesTab.tsx` | 595 | **118** + 4 módulos | `db5ca1a` |
+
+Gate: 640 arquivos / 5.104 testes; Rust 858; browser 6/6; boundaries 24/24.
