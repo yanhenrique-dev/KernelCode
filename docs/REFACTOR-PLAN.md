@@ -426,3 +426,18 @@ Próxima fila — Onda 18: `GitHistoryGraph.tsx` (678), `ConnectionsSettings.tsx
 Gate: `check:all` verde (627 arquivos / 5.021 testes; Rust 789; browser 6/6; boundaries 24/24).
 
 Próxima fila — Onda 19 (fechamento dos hotspots > 600): `WorkspacePicker.tsx` (659), `MonoProjectCommit.tsx` (656), `SidebarProjectRail.tsx` (644), `GeneralPage.tsx` (643), `link_preview.rs` (602) e `checkpoint/store.rs` (567). `lib.rs` (626) permanece como raiz de módulos/`generate_handler`.
+
+### Onda 19
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `WorkspacePicker.tsx` | 659 | **91** + 6 módulos e 5 testes | `ea965a6` |
+| `MonoProjectCommit.tsx` | 656 | **173** + 5 módulos | `eaacc57` |
+| `SidebarProjectRail.tsx` | 644 | **130** + 5 módulos | `6007543` |
+| `GeneralPage.tsx` | 643 | **39** + 4 seções | `20b7a8c` |
+| `appLifecycle.ts` | 641 | **42** + 4 módulos | `231e6bf` |
+| `useProjectMenu.tsx` | 639 | **114** + 5 módulos e 17 testes | `c476d96` |
+
+Gate: `check:all` verde (630 arquivos / 5.043 testes; Rust 789; browser 6/6; boundaries 24/24).
+
+Próxima fila — Onda 20 (fechamento): `monoHabits.ts` (637), `useCliLaunch.ts` (632), `workspaceThemes.ts` (627), `link_preview.rs` (602), `checkpoint/store.rs` (567) e `session_store/search.rs` (562). `lib.rs` (626) permanece como raiz de módulos/`generate_handler`.
