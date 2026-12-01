@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::error::{AppError, AppResult};
+use crate::fs::GitInfo;
 
 use super::orchestration::{index_orchestration, orchestration_summary, worker_parent};
 use super::{nonempty, optional_json, validate_id, SessionRecord, SessionStore, SessionSummary};
@@ -27,6 +28,10 @@ fn generated_image_paths(blocks: &Value) -> Vec<String> {
         .collect()
 }
 
+pub(super) fn git_info_for_cwd(cwd: &str) -> GitInfo {
+    crate::fs::git_info_for(&crate::fs::expand_home(cwd))
+}
+
 #[tauri::command(async)]
 pub fn session_list_by_project(
     store: State<'_, SessionStore>,
@@ -35,8 +40,20 @@ pub fn session_list_by_project(
     if cwd.trim().is_empty() {
         return Err("cwd is required".into());
     }
+    session_list_by_project_with_git_provider(&store, &cwd, git_info_for_cwd)
+}
+
+/// Computes the Git label before taking the store lock: `git_info_for` can
+/// spawn up to three subprocesses, and doing that under the store mutex stalls
+/// every autosave and session write while a slow or remote filesystem answers.
+pub(super) fn session_list_by_project_with_git_provider(
+    store: &SessionStore,
+    cwd: &str,
+    compute_git: impl FnOnce(&str) -> GitInfo,
+) -> AppResult<Vec<SessionSummary>> {
+    let git = compute_git(cwd);
     let conn = store.conn.lock().map_err(|_| "Session store is locked")?;
-    list_by_project(&conn, &cwd)
+    list_by_project_with_git(&conn, cwd, git)
         .map_err(|e| e.to_string())
         .map_err(AppError::from)
 }
@@ -229,11 +246,20 @@ pub fn session_set_linked_work_item(
         .map_err(AppError::from)
 }
 
+#[cfg(test)]
 pub(super) fn list_by_project(
     conn: &Connection,
     cwd: &str,
 ) -> rusqlite::Result<Vec<SessionSummary>> {
-    let git = crate::fs::git_info_for(&crate::fs::expand_home(cwd));
+    let git = git_info_for_cwd(cwd);
+    list_by_project_with_git(conn, cwd, git)
+}
+
+pub(super) fn list_by_project_with_git(
+    conn: &Connection,
+    cwd: &str,
+    git: GitInfo,
+) -> rusqlite::Result<Vec<SessionSummary>> {
     let mut statement = conn.prepare(
         "SELECT id, cwd, harness, model, runtime_mode, title, provider_session_id,
                 created_at, updated_at, branch, archived, pinned,

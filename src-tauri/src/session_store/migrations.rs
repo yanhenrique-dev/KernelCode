@@ -46,6 +46,63 @@ fn ensure_column(conn: &Connection, name: &str, decl: &str) -> rusqlite::Result<
     ensure_session_column(conn, name, decl)
 }
 
+/// In-flight refs belong to the window that saved them. `owner` is last so a
+/// writer that still names only `(session_id, cwd, sort_index)` keeps working
+/// and lands in the main window instead of failing the insert.
+const CREATE_IN_FLIGHT_SESSIONS: &str = r#"
+CREATE TABLE IF NOT EXISTS in_flight_sessions (
+  session_id TEXT NOT NULL,
+  cwd TEXT NOT NULL,
+  sort_index INTEGER NOT NULL,
+  owner TEXT NOT NULL DEFAULT 'main',
+  PRIMARY KEY (owner, session_id)
+);
+"#;
+
+fn in_flight_table_has_owner(conn: &Connection) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS(
+           SELECT 1 FROM pragma_table_info('in_flight_sessions') WHERE name = 'owner'
+         )",
+        [],
+        |row| row.get(0),
+    )
+}
+
+/// Rebuild the v4 `in_flight_sessions` table when it predates per-window
+/// ownership. Existing rows become the main window's snapshot; the primary key
+/// widens to `(owner, session_id)` so every window can list the same session.
+fn ensure_in_flight_owners(conn: &Connection) -> rusqlite::Result<()> {
+    let exists: bool = conn.query_row(
+        "SELECT EXISTS(
+           SELECT 1 FROM sqlite_master
+           WHERE type = 'table' AND name = 'in_flight_sessions'
+         )",
+        [],
+        |row| row.get(0),
+    )?;
+    if !exists {
+        return conn.execute_batch(CREATE_IN_FLIGHT_SESSIONS);
+    }
+    if in_flight_table_has_owner(conn)? {
+        return Ok(());
+    }
+    conn.execute_batch(
+        "DROP TABLE IF EXISTS in_flight_sessions_v1;
+         ALTER TABLE in_flight_sessions RENAME TO in_flight_sessions_v1;
+         CREATE TABLE in_flight_sessions (
+           session_id TEXT NOT NULL,
+           cwd TEXT NOT NULL,
+           sort_index INTEGER NOT NULL,
+           owner TEXT NOT NULL DEFAULT 'main',
+           PRIMARY KEY (owner, session_id)
+         );
+         INSERT INTO in_flight_sessions (session_id, cwd, sort_index, owner)
+           SELECT session_id, cwd, sort_index, 'main' FROM in_flight_sessions_v1;
+         DROP TABLE in_flight_sessions_v1;",
+    )
+}
+
 pub(super) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     // One transaction for the whole versioned schema, including the repair
     // passes below. A crash between an ALTER and its version row used to leave
@@ -379,17 +436,25 @@ fn migrate_inner(conn: &Connection) -> rusqlite::Result<()> {
             params![now_millis()],
         )?;
     }
+    if current < 22 {
+        // The quit snapshot used to be global: every window's replace deleted
+        // the others' refs, so a quit/crash restored only the last writer's
+        // sessions. Give each row an owner and keep old rows as the main
+        // window's snapshot.
+        ensure_in_flight_owners(conn)?;
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (22, ?1)",
+            params![now_millis()],
+        )?;
+    }
     // Create even when a version row already exists (another build may have
     // used the same numbers, or a previous run recorded the version without
     // the table). Restore writes into these; missing tables look like a
-    // blank homepage.
+    // blank homepage. `in_flight_sessions` also repairs a v22 row that
+    // survived without the rebuild.
+    ensure_in_flight_owners(conn)?;
     conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS in_flight_sessions (
-           session_id TEXT PRIMARY KEY,
-           cwd TEXT NOT NULL,
-           sort_index INTEGER NOT NULL
-         );
-         CREATE TABLE IF NOT EXISTS workspace_snapshot (
+        "CREATE TABLE IF NOT EXISTS workspace_snapshot (
            id INTEGER PRIMARY KEY CHECK (id = 1),
            snapshot_json TEXT NOT NULL,
            updated_at INTEGER NOT NULL

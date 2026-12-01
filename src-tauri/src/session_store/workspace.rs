@@ -1,6 +1,6 @@
 //! Ephemeral workspace state: the quit snapshot and the workspace snapshot.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use rusqlite::{params, Connection, OptionalExtension};
@@ -24,6 +24,7 @@ pub struct InFlightSession {
 #[tauri::command(async)]
 pub fn session_set_in_flight(
     store: State<'_, SessionStore>,
+    window: WebviewWindow,
     sessions: Vec<InFlightSession>,
 ) -> AppResult<()> {
     for session in &sessions {
@@ -33,7 +34,7 @@ pub fn session_set_in_flight(
         }
     }
     let mut conn = store.conn.lock().map_err(|_| "Session store is locked")?;
-    replace_in_flight(&mut conn, &sessions)
+    replace_in_flight(&mut conn, window.label(), &sessions)
         .map_err(|e| e.to_string())
         .map_err(AppError::from)
 }
@@ -177,8 +178,12 @@ pub fn workspace_get_snapshot(
 }
 
 pub(super) fn list_in_flight(conn: &Connection) -> rusqlite::Result<Vec<InFlightSession>> {
+    // Each window owns its rows; boot restores the union so a quit cannot lose
+    // another window's busy sessions. The same session can be active in more
+    // than one window, so keep the first row in restore order and drop the rest.
     let mut statement = conn.prepare(
-        "SELECT session_id, cwd FROM in_flight_sessions ORDER BY sort_index ASC, session_id ASC",
+        "SELECT session_id, cwd FROM in_flight_sessions
+         ORDER BY sort_index ASC, session_id ASC, owner ASC",
     )?;
     let rows = statement.query_map([], |row| {
         Ok(InFlightSession {
@@ -186,19 +191,33 @@ pub(super) fn list_in_flight(conn: &Connection) -> rusqlite::Result<Vec<InFlight
             cwd: row.get(1)?,
         })
     })?;
-    rows.collect()
+    let mut seen = HashSet::new();
+    let mut sessions = Vec::new();
+    for row in rows {
+        let session = row?;
+        if seen.insert(session.session_id.clone()) {
+            sessions.push(session);
+        }
+    }
+    Ok(sessions)
 }
 
 pub(super) fn replace_in_flight(
     conn: &mut Connection,
+    owner: &str,
     sessions: &[InFlightSession],
 ) -> rusqlite::Result<()> {
     let tx = conn.transaction()?;
-    tx.execute("DELETE FROM in_flight_sessions", [])?;
+    // Only this window's previous snapshot is stale. Other windows keep their
+    // own rows instead of being wiped by whichever save lands last.
+    tx.execute(
+        "DELETE FROM in_flight_sessions WHERE owner = ?1",
+        params![owner],
+    )?;
     {
         let mut insert = tx.prepare(
-            "INSERT INTO in_flight_sessions (session_id, cwd, sort_index)
-             VALUES (?1, ?2, ?3)",
+            "INSERT INTO in_flight_sessions (owner, session_id, cwd, sort_index)
+             VALUES (?1, ?2, ?3, ?4)",
         )?;
         for (index, session) in sessions.iter().enumerate() {
             let sort_index = i64::try_from(index).map_err(|_| {
@@ -206,7 +225,7 @@ pub(super) fn replace_in_flight(
                     "too many in-flight sessions to preserve their order",
                 )))
             })?;
-            insert.execute(params![session.session_id, session.cwd, sort_index])?;
+            insert.execute(params![owner, session.session_id, session.cwd, sort_index])?;
         }
     }
     tx.commit()?;

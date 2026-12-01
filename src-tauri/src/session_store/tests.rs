@@ -1,4 +1,5 @@
 use super::*;
+use crate::fs::GitInfo;
 use rusqlite::hooks::{AuthAction, Authorization};
 use serde_json::json;
 use std::sync::atomic::AtomicUsize;
@@ -869,6 +870,132 @@ fn list_by_project_filters_and_orders() {
 }
 
 #[test]
+fn listing_computes_git_before_locking_the_session_store() {
+    let store = Arc::new(SessionStore::open_in_memory().unwrap());
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let worker = {
+        let store = Arc::clone(&store);
+        thread::spawn(move || {
+            super::records::session_list_by_project_with_git_provider(&store, "/tmp/a", |_| {
+                started_tx.send(()).unwrap();
+                thread::sleep(Duration::from_millis(250));
+                GitInfo::default()
+            })
+        })
+    };
+
+    started_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("git computation should start");
+    let guard = store.conn.try_lock();
+    assert!(
+        guard.is_ok(),
+        "git info must be computed before the session store lock"
+    );
+    drop(guard);
+    worker.join().unwrap().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn listing_keeps_the_store_lock_free_while_git_runs() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = std::env::temp_dir().join(format!("kernelcode-list-git-{}", uuid::Uuid::new_v4()));
+    let bin = root.join("bin");
+    let repo = root.join("repo");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::create_dir_all(&repo).unwrap();
+    let marker = root.join("git-started");
+    let fake = bin.join("git");
+    let script = format!(
+        "#!/bin/sh\nprintf x >> '{}'\nsleep 1\nexit 1\n",
+        marker.display()
+    );
+    std::fs::write(&fake, script).unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    // Run the probe in a child process so replacing PATH cannot leak into the
+    // other tests: git_cmd reads the process-wide PATH at call time.
+    let path = std::env::join_paths(std::iter::once(bin.clone()).chain(std::env::split_paths(
+        &std::env::var_os("PATH").unwrap_or_default(),
+    )))
+    .unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "session_store::tests::listing_git_lock_probe",
+            "--nocapture",
+        ])
+        .env("KERNELCODE_LISTING_GIT_PROBE", "1")
+        .env("KERNELCODE_LISTING_GIT_MARKER", &marker)
+        .env("KERNELCODE_LISTING_GIT_CWD", &repo)
+        .env("PATH", path)
+        .status()
+        .expect("the isolated listing probe should run");
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(status.success(), "the isolated listing probe failed");
+}
+
+/// Child half of `listing_keeps_the_store_lock_free_while_git_runs`. It only
+/// runs when re-executed with a fake `git` first in PATH.
+#[cfg(unix)]
+#[test]
+fn listing_git_lock_probe() {
+    if std::env::var_os("KERNELCODE_LISTING_GIT_PROBE").is_none() {
+        return;
+    }
+    let Some(marker) = std::env::var_os("KERNELCODE_LISTING_GIT_MARKER") else {
+        return;
+    };
+    let cwd = std::env::var("KERNELCODE_LISTING_GIT_CWD").unwrap();
+    let store = Arc::new(SessionStore::open_in_memory().unwrap());
+    {
+        let conn = store.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO sessions (
+               id, cwd, harness, model, runtime_mode, title,
+               blocks_json, created_at, updated_at, has_user_message
+             ) VALUES ('listed', ?1, 'opencode', 'test', 'full-access', 'Listed', '[]', 1, 1, 1)",
+            [&cwd],
+        )
+        .unwrap();
+    }
+
+    let worker = {
+        let store = Arc::clone(&store);
+        let cwd = cwd.clone();
+        thread::spawn(move || {
+            super::records::session_list_by_project_with_git_provider(
+                &store,
+                &cwd,
+                super::records::git_info_for_cwd,
+            )
+        })
+    };
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !std::path::Path::new(&marker).exists() {
+        assert!(Instant::now() < deadline, "fake git did not start");
+        thread::sleep(Duration::from_millis(5));
+    }
+    let guard = store.conn.try_lock();
+    assert!(
+        guard.is_ok(),
+        "the session store lock must stay free while git runs"
+    );
+    drop(guard);
+    let listed = worker.join().unwrap().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, "listed");
+    assert_eq!(
+        std::fs::read_to_string(&marker).unwrap(),
+        "x",
+        "git must run once, before the lock; listing itself must not spawn it"
+    );
+}
+
+#[test]
 fn delete_removes_session() {
     let store = SessionStore::open_in_memory().unwrap();
     let conn = store.conn.lock().unwrap();
@@ -1350,6 +1477,7 @@ fn rebase_project_moves_saved_sessions_to_the_renamed_path() {
     upsert_session(&conn, &sample("other", "/tmp/other", "Other")).unwrap();
     replace_in_flight(
         &mut conn,
+        "main",
         &[InFlightSession {
             session_id: "moved".into(),
             cwd: "/tmp/old".into(),
@@ -1389,21 +1517,73 @@ fn migration_v4_creates_in_flight_table() {
 }
 
 #[test]
+fn migration_v22_rebuilds_legacy_in_flight_rows_as_main() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let conn = store.conn.lock().unwrap();
+    conn.execute_batch(
+        "DROP TABLE in_flight_sessions;
+         CREATE TABLE in_flight_sessions (
+           session_id TEXT PRIMARY KEY,
+           cwd TEXT NOT NULL,
+           sort_index INTEGER NOT NULL
+         );
+         INSERT INTO in_flight_sessions (session_id, cwd, sort_index)
+           VALUES ('second', '/tmp/b', 1), ('first', '/tmp/a', 0);
+         DELETE FROM schema_migrations WHERE version = 22;",
+    )
+    .unwrap();
+
+    migrate(&conn).unwrap();
+    // The rebuild only happens once; a second open must not duplicate rows.
+    migrate(&conn).unwrap();
+
+    let rows: Vec<(String, String, String, i64)> = {
+        let mut statement = conn
+            .prepare(
+                "SELECT session_id, cwd, owner, sort_index FROM in_flight_sessions
+                 ORDER BY sort_index ASC, session_id ASC",
+            )
+            .unwrap();
+        let mapped = statement
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
+            .unwrap();
+        mapped.collect::<rusqlite::Result<Vec<_>>>().unwrap()
+    };
+    assert_eq!(
+        rows,
+        vec![
+            ("first".into(), "/tmp/a".into(), "main".into(), 0),
+            ("second".into(), "/tmp/b".into(), "main".into(), 1),
+        ],
+        "legacy refs must survive the rebuild as the main window's snapshot"
+    );
+    let version: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM schema_migrations WHERE version = 22",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(version, 1);
+}
+
+fn in_flight(session_id: &str, cwd: &str) -> InFlightSession {
+    InFlightSession {
+        session_id: session_id.into(),
+        cwd: cwd.into(),
+    }
+}
+
+#[test]
 fn in_flight_set_take_is_ordered_and_destructive() {
     let store = SessionStore::open_in_memory().unwrap();
     let mut conn = store.conn.lock().unwrap();
     replace_in_flight(
         &mut conn,
-        &[
-            InFlightSession {
-                session_id: "s2".into(),
-                cwd: "/tmp/b".into(),
-            },
-            InFlightSession {
-                session_id: "s1".into(),
-                cwd: "/tmp/a".into(),
-            },
-        ],
+        "main",
+        &[in_flight("s2", "/tmp/b"), in_flight("s1", "/tmp/a")],
     )
     .unwrap();
     let first = take_in_flight(&mut conn).unwrap();
@@ -1419,14 +1599,7 @@ fn in_flight_set_take_is_ordered_and_destructive() {
 fn in_flight_list_does_not_clear() {
     let store = SessionStore::open_in_memory().unwrap();
     let mut conn = store.conn.lock().unwrap();
-    replace_in_flight(
-        &mut conn,
-        &[InFlightSession {
-            session_id: "s1".into(),
-            cwd: "/tmp/a".into(),
-        }],
-    )
-    .unwrap();
+    replace_in_flight(&mut conn, "main", &[in_flight("s1", "/tmp/a")]).unwrap();
     let listed = list_in_flight(&conn).unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].session_id, "s1");
@@ -1438,16 +1611,91 @@ fn in_flight_list_does_not_clear() {
 fn in_flight_replace_clears_previous() {
     let store = SessionStore::open_in_memory().unwrap();
     let mut conn = store.conn.lock().unwrap();
-    replace_in_flight(
-        &mut conn,
-        &[InFlightSession {
-            session_id: "old".into(),
-            cwd: "/tmp/old".into(),
-        }],
-    )
-    .unwrap();
-    replace_in_flight(&mut conn, &[]).unwrap();
+    replace_in_flight(&mut conn, "main", &[in_flight("old", "/tmp/old")]).unwrap();
+    replace_in_flight(&mut conn, "main", &[]).unwrap();
     assert!(take_in_flight(&mut conn).unwrap().is_empty());
+}
+
+#[test]
+fn in_flight_snapshots_from_two_windows_coexist() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let mut conn = store.conn.lock().unwrap();
+    replace_in_flight(&mut conn, "win-a", &[in_flight("a", "/tmp/a")]).unwrap();
+    replace_in_flight(&mut conn, "win-b", &[in_flight("b", "/tmp/b")]).unwrap();
+
+    let listed = list_in_flight(&conn).unwrap();
+    let ids: Vec<&str> = listed
+        .iter()
+        .map(|session| session.session_id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        vec!["a", "b"],
+        "one window's replace must not erase another window's refs"
+    );
+}
+
+#[test]
+fn replacing_one_window_keeps_other_windows_and_updates_its_own() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let mut conn = store.conn.lock().unwrap();
+    replace_in_flight(&mut conn, "win-a", &[in_flight("a", "/tmp/old")]).unwrap();
+    replace_in_flight(&mut conn, "win-b", &[in_flight("b", "/tmp/b")]).unwrap();
+    replace_in_flight(&mut conn, "win-a", &[in_flight("a", "/tmp/new")]).unwrap();
+
+    let listed = list_in_flight(&conn).unwrap();
+    assert_eq!(listed.len(), 2);
+    let updated = listed
+        .iter()
+        .find(|session| session.session_id == "a")
+        .expect("window A keeps its session");
+    assert_eq!(updated.cwd, "/tmp/new");
+    assert!(
+        listed.iter().any(|session| session.session_id == "b"),
+        "window B must survive window A's second save"
+    );
+}
+
+#[test]
+fn the_same_session_can_be_in_flight_in_two_windows() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let mut conn = store.conn.lock().unwrap();
+    replace_in_flight(&mut conn, "win-a", &[in_flight("shared", "/tmp/a")]).unwrap();
+    replace_in_flight(&mut conn, "win-b", &[in_flight("shared", "/tmp/b")]).unwrap();
+
+    let rows: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM in_flight_sessions WHERE session_id = 'shared'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        rows, 2,
+        "the composite primary key keeps one row per window"
+    );
+
+    let listed = list_in_flight(&conn).unwrap();
+    assert_eq!(listed.len(), 1, "recovery deduplicates by session_id");
+    assert_eq!(listed[0].cwd, "/tmp/a", "the first restore row wins");
+}
+
+#[test]
+fn taking_in_flight_clears_every_window() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let mut conn = store.conn.lock().unwrap();
+    replace_in_flight(&mut conn, "win-a", &[in_flight("a", "/tmp/a")]).unwrap();
+    replace_in_flight(&mut conn, "win-b", &[in_flight("b", "/tmp/b")]).unwrap();
+
+    let taken = take_in_flight(&mut conn).unwrap();
+    assert_eq!(taken.len(), 2);
+    let rows: i64 = conn
+        .query_row("SELECT COUNT(*) FROM in_flight_sessions", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(rows, 0);
+    assert!(list_in_flight(&conn).unwrap().is_empty());
 }
 
 #[test]
