@@ -1,4 +1,9 @@
-use serde_json::json;
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
 
 #[cfg(unix)]
 use super::diff::create_secure_tmp_dir;
@@ -6,8 +11,10 @@ use super::diff::{
     git_unified_hunks, next_iteration_change_page, parse_git_diff_hunks,
     parse_iteration_change_list, sniff_content, FileContent,
 };
+use super::model::AzureDevOpsConfig;
 use super::pull_requests::{
-    latest_iteration_commits, normalize_pr_state, parse_pr, parse_pr_list, parse_pr_thread,
+    azure_devops_mr_diff_for, latest_iteration_commits, normalize_pr_state, parse_pr,
+    parse_pr_list, parse_pr_thread,
 };
 use super::remote::{
     normalize_azure_devops_url, percent_decode, project_repo_from_remote, validate_repo,
@@ -103,6 +110,128 @@ mod planted_git {
         let git_dir = git.parent().expect("git should have a parent directory");
         std::env::join_paths([Path::new("."), git_dir]).expect("PATH should join")
     }
+}
+
+struct MockReply {
+    status: u16,
+    body: Vec<u8>,
+    headers: Vec<(&'static str, String)>,
+    hangup: bool,
+}
+
+impl MockReply {
+    fn json(status: u16, body: Value) -> Self {
+        Self {
+            status,
+            body: body.to_string().into_bytes(),
+            headers: Vec::new(),
+            hangup: false,
+        }
+    }
+
+    fn text(status: u16, body: &str) -> Self {
+        Self {
+            status,
+            body: body.as_bytes().to_vec(),
+            headers: Vec::new(),
+            hangup: false,
+        }
+    }
+
+    fn with_header(mut self, name: &'static str, value: &str) -> Self {
+        self.headers.push((name, value.to_string()));
+        self
+    }
+
+    /// Accepts the request and closes the connection without a response,
+    /// standing in for a timeout or a dropped transport.
+    fn hangup() -> Self {
+        Self {
+            status: 0,
+            body: Vec::new(),
+            headers: Vec::new(),
+            hangup: true,
+        }
+    }
+}
+
+/// Serves one scripted Azure DevOps response per request and records the
+/// request lines, so the tests exercise the real HTTP and diff assembly path.
+fn serve_azure(replies: Vec<MockReply>) -> (AzureDevOpsConfig, thread::JoinHandle<Vec<String>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let config = AzureDevOpsConfig {
+        url: format!("http://{}", listener.local_addr().unwrap()),
+        token: "test-token".into(),
+    };
+    let server = thread::spawn(move || {
+        let mut requests = Vec::new();
+        for reply in replies {
+            let deadline = Instant::now() + Duration::from_secs(3);
+            let mut stream = loop {
+                match listener.accept() {
+                    Ok((stream, _)) => break stream,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        if Instant::now() >= deadline {
+                            return requests;
+                        }
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(error) => panic!("{error}"),
+                }
+            };
+            stream.set_nonblocking(false).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut request = String::new();
+            reader.read_line(&mut request).unwrap();
+            requests.push(request.trim().to_string());
+            loop {
+                let mut header = String::new();
+                if reader.read_line(&mut header).unwrap() == 0 || header == "\r\n" {
+                    break;
+                }
+            }
+            if reply.hangup {
+                drop(stream);
+                continue;
+            }
+            let mut head = format!(
+                "HTTP/1.1 {} Test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n",
+                reply.status,
+                reply.body.len()
+            );
+            for (name, value) in reply.headers {
+                head.push_str(&format!("{name}: {value}\r\n"));
+            }
+            head.push_str("\r\n");
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(&reply.body).unwrap();
+        }
+        requests
+    });
+    (config, server)
+}
+
+fn pr_iterations(source: &str, base: &str) -> Value {
+    json!({ "value": [{
+        "id": 1,
+        "sourceRefCommit": { "commitId": source },
+        "commonRefCommit": { "commitId": base },
+        "targetRefCommit": { "commitId": "target" }
+    }]})
+}
+
+fn changed_files(paths: &[&str]) -> Value {
+    json!({ "changeEntries": paths
+        .iter()
+        .map(|path| json!({
+            "item": { "path": path, "isFolder": false },
+            "changeType": "add"
+        }))
+        .collect::<Vec<_>>() })
 }
 
 #[test]
@@ -357,10 +486,140 @@ fn reads_latest_iteration_commits() {
           "targetRefCommit": { "commitId": "other" } }
     ]});
     assert_eq!(
-        latest_iteration_commits(&value),
-        Some((2, "bbb".to_string(), "base2".to_string()))
+        latest_iteration_commits(&value).unwrap(),
+        (2, "bbb".to_string(), "base2".to_string())
     );
-    assert!(latest_iteration_commits(&json!({ "value": [] })).is_none());
+    assert!(
+        latest_iteration_commits(&json!({ "value": [] })).is_err(),
+        "an empty iteration list must not become a successful empty diff"
+    );
+    assert!(
+        latest_iteration_commits(&json!({ "value": [{ "id": 3 }] })).is_err(),
+        "an iteration without commits must fail instead of yielding an empty diff"
+    );
+    assert!(
+        latest_iteration_commits(&json!({ "value": [{
+            "id": 4,
+            "commonRefCommit": { "commitId": "base" },
+            "targetRefCommit": { "commitId": "target" }
+        }] }))
+        .is_err(),
+        "a missing source commit must not yield an empty diff"
+    );
+    assert!(
+        latest_iteration_commits(&json!({ "value": [{
+            "id": 5,
+            "sourceRefCommit": { "commitId": "source" }
+        }] }))
+        .is_err(),
+        "a missing base commit must not yield an empty diff"
+    );
+}
+
+#[test]
+fn mr_diff_errors_when_iteration_commits_are_missing() {
+    let (config, server) = serve_azure(vec![MockReply::json(
+        200,
+        json!({ "value": [{ "id": 1 }] }),
+    )]);
+
+    let error = azure_devops_mr_diff_for(&config, "platform/web", 9)
+        .expect_err("an iteration without commits must not become an empty successful diff");
+    assert!(
+        error.to_string().contains("commits"),
+        "the error should name the missing iteration commits: {error}"
+    );
+
+    let requests = server.join().unwrap();
+    assert_eq!(requests.len(), 1, "no diff requests without a usable basis");
+}
+
+#[test]
+fn mr_diff_propagates_truncated_iterations() {
+    let (config, server) = serve_azure(vec![
+        MockReply::json(200, pr_iterations("source", "base"))
+            .with_header("x-ms-continuationtoken", "more-iterations"),
+        MockReply::json(200, changed_files(&["/src/a.ts"])),
+        MockReply::text(200, "alpha\n"),
+    ]);
+
+    let diff = azure_devops_mr_diff_for(&config, "platform/web", 9).unwrap();
+    assert!(
+        diff.truncated,
+        "paged iterations must mark the diff truncated"
+    );
+    assert_eq!(diff.files.len(), 1);
+    assert!(diff.patch.contains("+alpha"), "{}", diff.patch);
+    server.join().unwrap();
+}
+
+#[test]
+fn mr_diff_keeps_the_other_files_when_one_file_is_forbidden() {
+    let (config, server) = serve_azure(vec![
+        MockReply::json(200, pr_iterations("source", "base")),
+        MockReply::json(200, changed_files(&["/src/a.ts", "/src/b.ts"])),
+        MockReply::json(403, json!({ "message": "forbidden" })),
+        MockReply::text(200, "beta\n"),
+    ]);
+
+    let diff = azure_devops_mr_diff_for(&config, "platform/web", 9).unwrap();
+    assert!(diff.truncated, "a failed file must mark the diff truncated");
+    assert_eq!(diff.files.len(), 2, "every changed path stays listed");
+    assert_eq!(diff.files[0].path, "src/a.ts");
+    assert_eq!(diff.files[0].additions, 0);
+    assert_eq!(diff.files[1].path, "src/b.ts");
+    assert_eq!(diff.files[1].additions, 1);
+    assert!(
+        diff.patch.contains("diff --git a/src/b.ts b/src/b.ts"),
+        "the readable file keeps its hunks: {}",
+        diff.patch
+    );
+    assert!(
+        !diff.patch.contains("src/a.ts"),
+        "the failed file stays out of the patch but listed in files: {}",
+        diff.patch
+    );
+    server.join().unwrap();
+}
+
+#[test]
+fn mr_diff_keeps_the_other_files_when_one_file_transport_fails() {
+    let (config, server) = serve_azure(vec![
+        MockReply::json(200, pr_iterations("source", "base")),
+        MockReply::json(200, changed_files(&["/src/a.ts", "/src/b.ts"])),
+        MockReply::hangup(),
+        MockReply::text(200, "beta\n"),
+    ]);
+
+    let diff = azure_devops_mr_diff_for(&config, "platform/web", 9).unwrap();
+    assert!(
+        diff.truncated,
+        "a timed-out file must mark the diff truncated"
+    );
+    assert_eq!(diff.files.len(), 2);
+    assert_eq!(diff.files[1].path, "src/b.ts");
+    assert_eq!(diff.files[1].additions, 1);
+    assert!(diff.patch.contains("+beta"), "{}", diff.patch);
+    server.join().unwrap();
+}
+
+#[test]
+fn mr_diff_returns_hunks_for_a_complete_diff() {
+    let (config, server) = serve_azure(vec![
+        MockReply::json(200, pr_iterations("source", "base")),
+        MockReply::json(200, changed_files(&["/src/a.ts", "/src/b.ts"])),
+        MockReply::text(200, "alpha\n"),
+        MockReply::text(200, "beta\n"),
+    ]);
+
+    let diff = azure_devops_mr_diff_for(&config, "platform/web", 9).unwrap();
+    assert!(!diff.truncated);
+    assert_eq!(diff.files.len(), 2);
+    assert_eq!((diff.additions, diff.deletions), (2, 0));
+    assert!(diff.patch.contains("@@"));
+    assert!(diff.patch.contains("+alpha"));
+    assert!(diff.patch.contains("+beta"));
+    server.join().unwrap();
 }
 
 #[test]

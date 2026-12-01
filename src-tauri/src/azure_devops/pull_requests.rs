@@ -35,21 +35,14 @@ pub(super) fn azure_devops_mr_diff_for(
         API_VERSION
     );
     let iterations = azure_get(config, &iterations_path)?;
-    let Some((iteration_id, source_sha, base_sha)) = latest_iteration_commits(&iterations.value)
-    else {
-        return Ok(AzureDevOpsMrDiff {
-            additions: 0,
-            deletions: 0,
-            files: Vec::new(),
-            patch: String::new(),
-            truncated: false,
-        });
-    };
+    // Without both commits there are no versions to diff. Returning an empty
+    // success here let a reviewer approve a PR whose hunks were never fetched.
+    let (iteration_id, source_sha, base_sha) = latest_iteration_commits(&iterations.value)?;
     // The endpoint answers at most $top entries and points at the rest with
     // nextSkip/nextTop. Reading one page silently dropped every file past the
     // first hundred while still reporting a complete diff.
     let mut changes: Vec<IterationChange> = Vec::new();
-    let mut truncated = false;
+    let mut truncated = iterations.truncated;
     let mut skip = 0_u64;
     let mut pages = 0_usize;
     loop {
@@ -120,8 +113,10 @@ pub(super) fn azure_devops_mr_diff_for(
                 truncated = truncated || too_large;
             }
             Err(_) => {
-                // A single unreadable file must not fail the whole diff; the
-                // file stays listed without hunks.
+                // A single unreadable file must not fail the whole diff, but
+                // the result can no longer claim to be complete: the file
+                // stays listed without hunks and the caller sees `truncated`.
+                truncated = true;
             }
         }
     }
@@ -520,30 +515,36 @@ fn short_ref(value: &str) -> String {
         .to_string()
 }
 
-pub(super) fn latest_iteration_commits(value: &Value) -> Option<(i64, String, String)> {
-    let rows = value.get("value").and_then(Value::as_array)?;
+pub(super) fn latest_iteration_commits(value: &Value) -> AppResult<(i64, String, String)> {
+    let rows = value
+        .get("value")
+        .and_then(Value::as_array)
+        .ok_or("Azure DevOps did not return the pull request iterations")?;
     let row = rows
         .iter()
         .filter(|row| row.get("id").and_then(Value::as_i64).unwrap_or(0) > 0)
-        .max_by_key(|row| row.get("id").and_then(Value::as_i64).unwrap_or(0))?;
-    let id = row.get("id").and_then(Value::as_i64)?;
+        .max_by_key(|row| row.get("id").and_then(Value::as_i64).unwrap_or(0))
+        .ok_or("Azure DevOps did not return the pull request iterations")?;
+    let id = row
+        .get("id")
+        .and_then(Value::as_i64)
+        .ok_or("Azure DevOps did not return the pull request iterations")?;
     let commit_id = |key: &str| {
         row.get(key)
             .and_then(|commit| string_field(commit, "commitId"))
             .unwrap_or_default()
     };
     let source = commit_id("sourceRefCommit");
-    if source.trim().is_empty() {
-        return None;
-    }
     let base = commit_id("commonRefCommit");
     let base = if base.trim().is_empty() {
         commit_id("targetRefCommit")
     } else {
         base
     };
-    if base.trim().is_empty() {
-        return None;
+    if source.trim().is_empty() || base.trim().is_empty() {
+        return Err(
+            "Azure DevOps did not return the commits for the latest pull request iteration".into(),
+        );
     }
-    Some((id, source, base))
+    Ok((id, source, base))
 }
