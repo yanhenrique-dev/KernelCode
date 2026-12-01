@@ -33,6 +33,10 @@ use tauri::{AppHandle, Manager};
 
 use crate::fs_watch::FsWatchHost;
 
+/// The probe is its own watcher owner, so a stop marker never drops a
+/// window's watcher for the same project.
+const OWNER: &str = "fs-watch-probe";
+
 static SINK: OnceLock<Mutex<std::fs::File>> = OnceLock::new();
 
 pub fn install(app: &AppHandle) {
@@ -91,7 +95,7 @@ pub fn install(app: &AppHandle) {
                     raw.clear();
                     let host = app.state::<FsWatchHost>();
                     for root in &projects {
-                        host.stop(&root.to_string_lossy());
+                        host.stop(OWNER, &root.to_string_lossy());
                     }
                     let _ = std::fs::write(dir.join("stopped"), b"1");
                 }
@@ -104,7 +108,7 @@ pub fn install(app: &AppHandle) {
 fn start_pump(app: &AppHandle, projects: &[PathBuf]) {
     let host = app.state::<FsWatchHost>();
     for root in projects {
-        host.watch(app.clone(), root.to_string_lossy().to_string());
+        host.watch(app.clone(), OWNER, root.to_string_lossy().to_string());
     }
 }
 

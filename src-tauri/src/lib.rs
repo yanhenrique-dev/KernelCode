@@ -582,6 +582,7 @@ pub fn run() {
         } => {
             window::forget_quit_window(handle, &label);
             session_store::forget_window(handle, &label);
+            fs_watch::forget_window(handle, &label);
             #[cfg(target_os = "linux")]
             kde_blur::forget(&label);
             let other_window = window::workspace_windows(handle)

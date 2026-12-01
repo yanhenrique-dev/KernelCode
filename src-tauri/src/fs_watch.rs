@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 pub(crate) use crate::events::FS_CHANGED as FS_EVENT;
 /// Burst coalescing: a checkout touches hundreds of files. One window per
@@ -30,6 +30,10 @@ pub struct FsWatchHost {
 }
 
 struct WatchedPath {
+    /// Windows that currently display this cwd. The watcher lives until the
+    /// last owner stops; a set keeps repeated watches from one window
+    /// idempotent and independent of other windows on the same path.
+    owners: Mutex<HashSet<String>>,
     names: Mutex<Option<RecommendedWatcher>>,
 }
 
@@ -68,17 +72,50 @@ pub(crate) fn relevant(event: &notify::Event, cwd: &str) -> bool {
 }
 
 impl FsWatchHost {
-    /// Watch a project root. Returns false (idempotent) when the OS is out
-    /// of watch descriptors (inotify ENOSPC) or the crates core is missing;
-    /// the pre-watcher behavior (focus refresh, remote 5 s poll) stays.
-    pub fn watch(&self, app: AppHandle, cwd: String) -> bool {
-        let mut projects = self.projects.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(existing) = projects.get(&cwd) {
-            return existing
-                .names
+    /// Record `owner` for `cwd`; returns true when the caller still has to
+    /// build the watcher for the newly created entry. The caller holds the
+    /// `projects` lock, so the entry cannot disappear between add and build.
+    fn add_owner(projects: &mut HashMap<String, Arc<WatchedPath>>, owner: &str, cwd: &str) -> bool {
+        if let Some(entry) = projects.get(cwd) {
+            entry
+                .owners
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .is_some();
+                .insert(owner.to_string());
+            return false;
+        }
+        projects.insert(
+            cwd.to_string(),
+            Arc::new(WatchedPath {
+                owners: Mutex::new(HashSet::from([owner.to_string()])),
+                names: Mutex::new(None),
+            }),
+        );
+        true
+    }
+
+    /// Remove `owner` from `entry`; returns true when no owner is left and
+    /// the entry can be torn down.
+    fn remove_owner(entry: &WatchedPath, owner: &str) -> bool {
+        let mut owners = entry.owners.lock().unwrap_or_else(|e| e.into_inner());
+        owners.remove(owner);
+        owners.is_empty()
+    }
+
+    /// Watch a project root for one window. Returns false (idempotent) when
+    /// the OS is out of watch descriptors (inotify ENOSPC) or the crates core
+    /// is missing; the pre-watcher behavior (focus refresh, remote 5 s poll)
+    /// stays. Other windows already watching `cwd` keep their watcher.
+    pub fn watch(&self, app: AppHandle, owner: &str, cwd: String) -> bool {
+        let mut projects = self.projects.lock().unwrap_or_else(|e| e.into_inner());
+        if !Self::add_owner(&mut projects, owner, &cwd) {
+            return projects.get(&cwd).is_some_and(|entry| {
+                entry
+                    .names
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .is_some()
+            });
         }
         let (raw_tx, raw_rx) = mpsc::sync_channel::<notify::Event>(QUEUE_CAP);
         let mut watcher = match RecommendedWatcher::new(
@@ -90,20 +127,24 @@ impl FsWatchHost {
             notify::Config::default(),
         ) {
             Ok(watcher) => watcher,
-            Err(_) => return false,
+            Err(_) => {
+                projects.remove(&cwd);
+                return false;
+            }
         };
         let root = PathBuf::from(&cwd);
         if watcher.watch(&root, RecursiveMode::NonRecursive).is_err() {
+            projects.remove(&cwd);
             return false;
         }
         // The tree reads `.git/HEAD`, `.git/index` and the refs; losing this
         // one only costs git-badge latency, not the watcher.
         let _ = watcher.watch(&root.join(".git"), RecursiveMode::NonRecursive);
 
-        let watched = Arc::new(WatchedPath {
-            names: Mutex::new(Some(watcher)),
-        });
-        projects.insert(cwd.clone(), watched);
+        if let Some(entry) = projects.get(&cwd) {
+            *entry.names.lock().unwrap_or_else(|e| e.into_inner()) = Some(watcher);
+        }
+        drop(projects);
         spawn_pump(app, cwd, raw_rx);
         true
     }
@@ -121,13 +162,50 @@ impl FsWatchHost {
         }
     }
 
-    pub fn stop(&self, cwd: &str) {
+    /// Release one window's claim on `cwd`. The watcher and its pump are only
+    /// torn down when the last owner leaves.
+    pub fn stop(&self, owner: &str, cwd: &str) {
         let mut projects = self.projects.lock().unwrap_or_else(|e| e.into_inner());
-        let _ = projects.remove(cwd).map(|entry| {
-            // Dropping the watcher cancels its watches; the pump exits when
-            // the sender half of its channel goes away.
-            entry.names.lock().unwrap_or_else(|e| e.into_inner()).take()
-        });
+        let Some(entry) = projects.get(cwd).cloned() else {
+            return;
+        };
+        if !Self::remove_owner(&entry, owner) {
+            return;
+        }
+        projects.remove(cwd);
+        // Drop the watcher after releasing `projects`: that closes the pump's
+        // channel (it exits on disconnect) and may block in the OS.
+        drop(projects);
+        drop(entry.names.lock().unwrap_or_else(|e| e.into_inner()).take());
+    }
+
+    /// Release every path claimed by `owner` (a closed window). Entries with
+    /// other owners stay; only paths left unowned are removed and dropped
+    /// after the map lock is released.
+    pub fn forget_owner(&self, owner: &str) {
+        let mut projects = self.projects.lock().unwrap_or_else(|e| e.into_inner());
+        let mut empty = Vec::new();
+        for (cwd, entry) in projects.iter() {
+            if Self::remove_owner(entry, owner) {
+                empty.push(cwd.clone());
+            }
+        }
+        let doomed: Vec<Arc<WatchedPath>> = empty
+            .iter()
+            .filter_map(|cwd| projects.remove(cwd))
+            .collect();
+        drop(projects);
+        for entry in doomed {
+            drop(entry.names.lock().unwrap_or_else(|e| e.into_inner()).take());
+        }
+    }
+}
+
+/// Drop every watch owned by a closed window. Called from the window's
+/// `Destroyed` event so a watcher never outlives the UI that asked for it.
+pub fn forget_window(app: &AppHandle, label: &str) {
+    if let Some(host) = app.try_state::<FsWatchHost>() {
+        host.forget_owner(label);
     }
 }
 
@@ -177,14 +255,20 @@ fn spawn_pump(app: AppHandle, cwd: String, raw_rx: mpsc::Receiver<notify::Event>
 }
 
 #[tauri::command(async)]
-pub fn fs_watch(host: State<'_, FsWatchHost>, app: AppHandle, projects: Vec<String>) -> Vec<bool> {
+pub fn fs_watch(
+    window: WebviewWindow,
+    host: State<'_, FsWatchHost>,
+    app: AppHandle,
+    projects: Vec<String>,
+) -> Vec<bool> {
+    let owner = window.label().to_string();
     let mut enabled = Vec::with_capacity(projects.len());
     for cwd in projects {
         if cwd.trim().is_empty() {
             enabled.push(false);
             continue;
         }
-        enabled.push(host.watch(app.clone(), cwd));
+        enabled.push(host.watch(app.clone(), &owner, cwd));
     }
     enabled
 }
@@ -199,8 +283,8 @@ pub fn fs_watch_add(host: State<FsWatchHost>, cwd: String, path: String) -> bool
 }
 
 #[tauri::command]
-pub fn fs_watch_stop(host: State<FsWatchHost>, cwd: String) {
-    host.stop(&cwd);
+pub fn fs_watch_stop(window: WebviewWindow, host: State<FsWatchHost>, cwd: String) {
+    host.stop(window.label(), &cwd);
 }
 
 #[cfg(test)]
@@ -217,6 +301,75 @@ mod tests {
         assert!(!ignored(Path::new("/p/src/main.rs")));
         assert!(!ignored(Path::new("/p/.git/index")));
         assert!(!ignored(Path::new("/p/git-ignored")));
+    }
+
+    fn entry(owners: &[&str]) -> Arc<WatchedPath> {
+        Arc::new(WatchedPath {
+            owners: Mutex::new(owners.iter().map(|owner| owner.to_string()).collect()),
+            names: Mutex::new(None),
+        })
+    }
+
+    #[test]
+    fn add_owner_shares_an_existing_entry() {
+        let mut projects = HashMap::new();
+        assert!(FsWatchHost::add_owner(&mut projects, "win-a", "/p"));
+        assert!(!FsWatchHost::add_owner(&mut projects, "win-b", "/p"));
+        assert_eq!(
+            *projects["/p"].owners.lock().unwrap(),
+            HashSet::from(["win-a".to_string(), "win-b".to_string()])
+        );
+    }
+
+    #[test]
+    fn stop_keeps_shared_cwd_until_the_last_owner() {
+        let host = FsWatchHost::default();
+        host.projects
+            .lock()
+            .unwrap()
+            .insert("/shared".to_string(), entry(&["win-a", "win-b"]));
+
+        // Two windows share the cwd: the first stop must not remove the entry.
+        host.stop("win-a", "/shared");
+        let shared = host
+            .projects
+            .lock()
+            .unwrap()
+            .get("/shared")
+            .cloned()
+            .expect("win-b still owns the cwd");
+        assert_eq!(
+            *shared.owners.lock().unwrap(),
+            HashSet::from(["win-b".to_string()])
+        );
+
+        host.stop("win-b", "/shared");
+        assert!(!host.projects.lock().unwrap().contains_key("/shared"));
+    }
+
+    #[test]
+    fn forget_owner_only_drops_unowned_cwds() {
+        let host = FsWatchHost::default();
+        {
+            let mut projects = host.projects.lock().unwrap();
+            projects.insert("/shared".to_string(), entry(&["win-a", "win-b"]));
+            projects.insert("/private".to_string(), entry(&["win-a"]));
+            projects.insert("/other".to_string(), entry(&["win-c"]));
+        }
+
+        host.forget_owner("win-a");
+
+        let projects = host.projects.lock().unwrap();
+        assert_eq!(projects.len(), 2);
+        assert!(!projects.contains_key("/private"));
+        assert_eq!(
+            *projects["/shared"].owners.lock().unwrap(),
+            HashSet::from(["win-b".to_string()])
+        );
+        assert_eq!(
+            *projects["/other"].owners.lock().unwrap(),
+            HashSet::from(["win-c".to_string()])
+        );
     }
 
     #[test]
