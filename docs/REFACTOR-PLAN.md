@@ -441,3 +441,18 @@ Próxima fila — Onda 19 (fechamento dos hotspots > 600): `WorkspacePicker.tsx`
 Gate: `check:all` verde (630 arquivos / 5.043 testes; Rust 789; browser 6/6; boundaries 24/24).
 
 Próxima fila — Onda 20 (fechamento): `monoHabits.ts` (637), `useCliLaunch.ts` (632), `workspaceThemes.ts` (627), `link_preview.rs` (602), `checkpoint/store.rs` (567) e `session_store/search.rs` (562). `lib.rs` (626) permanece como raiz de módulos/`generate_handler`.
+
+### Onda 20
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `monoHabits.ts` | 637 | **71** + 5 módulos | `05521db` |
+| `useCliLaunch.ts` | 632 | **100** + 5 módulos | `d52f136` |
+| `workspaceThemes.ts` | 627 | **23** + 5 módulos | `e5d315c` |
+| `useTranscriptScrollEngine.ts` | 626 | **158** + 5 módulos | `a591efc` |
+| `link_preview.rs` | 602 | **24** + 5 módulos | `0ef943f` |
+| `checkpoint/store.rs` | 567 | **134** + 3 submódulos | `0c6ba7f` |
+
+Gate: `check:all` verde (630 arquivos / 5.043 testes; Rust 789; browser 6/6; boundaries 24/24).
+
+Próxima fila — Onda 21 (última): `attachments.ts` (616), `skills.ts` (614), `SecondOpinionButton.tsx` (613), `MonoOverview.tsx` (613), `UserLinkPreview.tsx` (611) e `session_store/search.rs` (562).
