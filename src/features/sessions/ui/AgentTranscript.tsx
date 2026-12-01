@@ -1,148 +1,79 @@
 import {
   memo,
   useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
-import { useMeasuredHistory } from "./useMeasuredHistory";
 import { ToolDetailSession } from "./useToolDetail";
 import {
-  TranscriptWindow,
   transcriptVirtualizationEnabled,
   type TranscriptWindowHandle,
 } from "./TranscriptWindow";
 import { useReplyReflowAnchor } from "./useReplyReflowAnchor";
 import type { AgentTranscriptProps } from "./AgentTranscriptProps";
-import { monoReactionBlocks } from "../../monos/model/monoReaction";
-import {
-  isHarnessAuthError,
-  supportsHarnessLogin,
-} from "../../../integrations/harness/core/authSupport";
-import { resolveModel } from "../model/models";
-import { TranscriptTurnCache } from "../model/transcriptTurnCache";
-import { hasPendingApproval } from "../model/session";
 import { TranscriptPacing, TranscriptVisibility } from "./transcriptVisibility";
 import { useTranscriptLayout } from "../hooks/useTranscriptLayout";
 import { useReplyAnnouncement } from "./useReplyAnnouncement";
-import { useTranscriptReveal } from "./useTranscriptReveal";
-import { useTranscriptSearch } from "./useTranscriptSearch";
-import { useTranscriptScrollEngine } from "./useTranscriptScrollEngine";
-import {
-  FIRST_PAINT_TURNS,
-  useTranscriptHistory,
-} from "./useTranscriptHistory";
-import { useVirtualTurnSelection } from "./useVirtualTurnSelection";
-import { useWindowStartMargin } from "./useWindowStartMargin";
-import { TranscriptLead } from "./TranscriptLead";
+import { FIRST_PAINT_TURNS } from "./useTranscriptHistory";
 import { useTranscriptAnchor } from "../hooks/useTranscriptAnchor";
 import { useBottomChatMotion } from "../hooks/useBottomChatMotion";
-import { useTranscriptSelection } from "../hooks/useTranscriptSelection";
-import { TranscriptSelectionMenu } from "./TranscriptSelectionMenu";
-import {
-  lastUserBlockId,
-  userTurnCount,
-} from "../model/transcriptTurns";
-import { lastUserTurnBlock } from "../model/editLastTurn";
+import { lastUserBlockId } from "../model/transcriptTurns";
 import { useLocale } from "../../../shared/lib/locale";
 import { useTurnScrollAnchor } from "./TranscriptActivity";
+import type { TranscriptTurnView } from "./TranscriptTurn";
+import { useAgentTranscriptBlocks, useUserTurnCounter } from "./AgentTranscriptBlocks";
+import { useAgentTranscriptTrim } from "./AgentTranscriptTrim";
+import { useAgentTranscriptViewport } from "./AgentTranscriptViewport";
+import { useAgentTranscriptTurns } from "./AgentTranscriptTurns";
+import { useAgentTranscriptHistory } from "./AgentTranscriptHistory";
+import { transcriptStatus } from "./AgentTranscriptStatus";
+import { AgentTranscriptView } from "./AgentTranscriptView";
 
 export { MonoActivityTrail } from "./TranscriptActivity";
-import { TranscriptTurn, type TranscriptTurnView } from "./TranscriptTurn";
-import { TranscriptContent } from "./TranscriptChrome";
 
 const INITIAL_TURNS = 20;
 const TURN_PAGE_SIZE = 20;
-/**
- * How long the reader stays back at the end before the history they paged in
- * above unmounts. Each turn retains its DOM, fibers and markdown output.
- */
-const HISTORY_TRIM_DELAY_MS = 2000;
-
 
 function AgentTranscriptComponent(props: AgentTranscriptProps) {
   const {
-  blocks: sourceBlocks,
-  historicalBlockIds,
-  initialTurns = INITIAL_TURNS,
-  pageSize = TURN_PAGE_SIZE,
-  hasEarlier = false,
-  loadEarlierOnScroll = false,
-  onLoadEarlier,
-  onReturnToLatest,
-  busy,
-  agentName,
-  agentMascot,
-  bottomAligned = false,
-  inlineWork = false,
-  messageDeliveries,
-  harness,
-  model,
-  pendingQuestion = false,
-  onAddToChat,
-  onSaveSelectionNote,
-  onJumpToBottomChange,
-  onJumpToBottomReady,
-  onRevealReady,
-  onNavigateReady,
+    blocks: sourceBlocks,
+    historicalBlockIds,
+    initialTurns = INITIAL_TURNS,
+    pageSize = TURN_PAGE_SIZE,
+    hasEarlier = false,
+    loadEarlierOnScroll = false,
+    onLoadEarlier,
+    onReturnToLatest,
+    busy,
+    agentName,
+    agentMascot,
+    bottomAligned = false,
+    inlineWork = false,
+    messageDeliveries,
+    harness,
+    model,
+    pendingQuestion = false,
+    onAddToChat,
+    onSaveSelectionNote,
+    onJumpToBottomChange,
+    onJumpToBottomReady,
+    onRevealReady,
+    onNavigateReady,
 
-  visible = true,
-  parked = false,
-  onScrollerChange,
-  managed = false,
-  sessionId,
-  virtualize,} = props;
+    visible = true,
+    parked = false,
+    onScrollerChange,
+    managed = false,
+    sessionId,
+    virtualize,
+  } = props;
   const { t } = useLocale();
   const isMonoChat = !!agentMascot;
-  const blocks = useMemo(() => {
-    // A Mono's reaction sits on the message it answers, not in a bubble.
-    const chatBlocks = isMonoChat
-      ? monoReactionBlocks(sourceBlocks)
-      : sourceBlocks;
-    if (!harness || !supportsHarnessLogin(harness)) return chatBlocks;
-    const visibleBlocks = chatBlocks.filter(
-      (block) =>
-        !(
-          block.role === "system" &&
-          block.notice === "error" &&
-          isHarnessAuthError(block.text)
-        ),
-    );
-    return visibleBlocks.length === chatBlocks.length
-      ? chatBlocks
-      : visibleBlocks;
-  }, [harness, isMonoChat, sourceBlocks]);
-  const editableUserBlockId = useMemo(
-    () => lastUserTurnBlock(blocks)?.id,
-    [blocks],
-  );
-  const seenBlocks = useRef<Set<string> | null>(null);
-  const seenFirstId = useRef<string | undefined>(undefined);
-  const seenCount = useRef(0);
-  if (!seenBlocks.current) {
-    seenBlocks.current = new Set(
-      blocks.filter((block) => block.text).map((block) => block.id),
-    );
-    seenFirstId.current = blocks[0]?.id;
-    seenCount.current = blocks.length;
-  }
-  useLayoutEffect(() => {
-    // A stream only appends blocks and replaces the live tail, so inspect the
-    // tail instead of the whole history on every ~30 Hz flush. A prepended
-    // page changes the first block: that rare case still scans the page after
-    // paint. The render-time set stays untouched: `revealOnMount` reads it
-    // before this effect runs.
-    const seen = seenBlocks.current!;
-    const prepended = seenFirstId.current !== blocks[0]?.id;
-    const start = prepended ? 0 : Math.max(0, seenCount.current - 1);
-    for (let index = start; index < blocks.length; index += 1) {
-      if (blocks[index].text) seen.add(blocks[index].id);
-    }
-    seenFirstId.current = blocks[0]?.id;
-    seenCount.current = blocks.length;
-  }, [blocks]);
+  const { blocks, editableUserBlockId, seenBlocks } = useAgentTranscriptBlocks({
+    sourceBlocks,
+    harness,
+    isMonoChat,
+  });
   const [visibleTurnCount, setVisibleTurnCount] = useState(
     bottomAligned ? initialTurns : Math.min(FIRST_PAINT_TURNS, initialTurns),
   );
@@ -155,19 +86,8 @@ function AgentTranscriptComponent(props: AgentTranscriptProps) {
 
   const refreshChatMotion = useRef<(() => void) | null>(null);
   const wasVisible = useRef(false);
-  const historyTrimTimer = useRef(0);
-  const trimHistoryRef = useRef(() => {});
-  const scheduleHistoryTrim = useCallback(() => {
-    clearTimeout(historyTrimTimer.current);
-    historyTrimTimer.current = window.setTimeout(
-      () => trimHistoryRef.current(),
-      HISTORY_TRIM_DELAY_MS,
-    );
-  }, []);
-  const cancelHistoryTrim = useCallback(() => {
-    clearTimeout(historyTrimTimer.current);
-  }, []);
-  useEffect(() => () => clearTimeout(historyTrimTimer.current), []);
+  const { trimHistoryRef, scheduleHistoryTrim, cancelHistoryTrim } =
+    useAgentTranscriptTrim();
 
   // Keep prompt spacing for this transcript's lifetime, including while it
   // is parked in the pool. A cold historical mount uses its natural height.
@@ -175,53 +95,8 @@ function AgentTranscriptComponent(props: AgentTranscriptProps) {
   const transcriptLayout = useTranscriptLayout();
   const promptAnchor = useTranscriptAnchor() && !bottomAligned;
   const lastUserId = lastUserBlockId(blocks, managed);
-  const userTurns = useRef<{
-    firstId?: string;
-    length: number;
-    managed: boolean;
-    count: number;
-  } | null>(null);
-  if (
-    !userTurns.current ||
-    userTurns.current.firstId !== blocks[0]?.id ||
-    userTurns.current.managed !== managed ||
-    blocks.length < userTurns.current.length
-  ) {
-    userTurns.current = {
-      firstId: blocks[0]?.id,
-      length: blocks.length,
-      managed,
-      count: userTurnCount(blocks, managed),
-    };
-  } else if (blocks.length > userTurns.current.length) {
-    let count = userTurns.current.count;
-    for (
-      let index = userTurns.current.length;
-      index < blocks.length;
-      index += 1
-    ) {
-      const block = blocks[index];
-      if (block.role === "user" && (managed || !block.internal)) count += 1;
-    }
-    userTurns.current = {
-      firstId: userTurns.current.firstId,
-      length: blocks.length,
-      managed,
-      count,
-    };
-  }
-  const {
-    scroller,
-    scrollerEl,
-    setScroller,
-    stickToBottom,
-    rememberScroll,
-    scrollAdjustments,
-    restoreScroll,
-    pinTranscript,
-    distanceFromBottom,
-    wheelHold,
-  } = useTranscriptScrollEngine({
+  const userTurnCounter = useUserTurnCounter(blocks, managed);
+  const viewport = useAgentTranscriptViewport({
     visible,
     bottomAligned,
     blocks,
@@ -237,74 +112,46 @@ function AgentTranscriptComponent(props: AgentTranscriptProps) {
     transcriptLayout,
     promptAnchor,
     anchorTurn,
+    setAnchorTurn,
     managed,
+    visibleTurnCount,
+    openWork,
+    parked,
+    selectable:
+      onAddToChat !== undefined || onSaveSelectionNote !== undefined,
   });
-
-  const { searchCurrent, setSearchCurrent, searchQuery, setSearchQuery } =
-    useTranscriptSearch({
-      scroller,
-      visible,
-      visibleTurnCount,
-      openWork,
-    });
   const toggleWork = useCallback((turnId: string, currentlyOpen: boolean) => {
     setOpenWork((open) => ({ ...open, [turnId]: !currentlyOpen }));
   }, []);
-  // Hidden pooled transcripts are detached, which drops their scroll offset.
-  const wasParked = useRef(parked);
-  if (wasParked.current !== parked) {
-    wasParked.current = parked;
-    if (parked) {
-      restoreScroll.current = true;
-      setSearchCurrent(null);
-      setSearchQuery("");
-    }
-  }
-  const { selection, dismissSelection } = useTranscriptSelection(
-    scrollerEl,
-    onAddToChat !== undefined || onSaveSelectionNote !== undefined,
-  );
-  const seenUserId = useRef(lastUserId);
-  if (lastUserId !== seenUserId.current) {
-    seenUserId.current = lastUserId;
-    if (lastUserId && !anchorTurn) setAnchorTurn(true);
-  }
-  const currentModelName = harness
-    ? resolveModel(harness, model).name
-    : undefined;
-  const waitingForApproval = hasPendingApproval(blocks) || pendingQuestion;
-  const preparingHandoff = blocks.some(
-    (block) =>
-      block.role === "handoff" && block.handoff?.status === "preparing",
-  );
+  const status = transcriptStatus({
+    blocks,
+    pendingQuestion,
+    harness,
+    model,
+  });
 
-  useTurnScrollAnchor(scrollerEl, visible, stickToBottom, rememberScroll);
-  useReplyReflowAnchor(
-    scrollerEl,
+  useTurnScrollAnchor(
+    viewport.scrollerEl,
     visible,
-    stickToBottom,
-    rememberScroll,
-    scrollAdjustments,
+    viewport.stickToBottom,
+    viewport.rememberScroll,
+  );
+  useReplyReflowAnchor(
+    viewport.scrollerEl,
+    visible,
+    viewport.stickToBottom,
+    viewport.rememberScroll,
+    viewport.scrollAdjustments,
   );
 
-  const [turnCache] = useState(() => new TranscriptTurnCache());
-  const undeliveredMessageIds = useMemo(
-    () => new Set(messageDeliveries?.keys()),
-    [messageDeliveries],
-  );
-  const turns = turnCache.group(blocks, managed, inlineWork);
-  const turnsRef = useRef(turns);
-  turnsRef.current = turns;
-  const {
-    prepending,
-    loadingEarlier,
-    loadEarlierError,
-    firstVisibleTurn,
-    prepareToPrepend,
-    loadEarlier,
-    resetHistory,
-    visibleTurnCountRef,
-  } = useTranscriptHistory({
+  const { turnCache, undeliveredMessageIds, turns, turnsRef, activeTurnIndex } =
+    useAgentTranscriptTurns({
+      blocks,
+      managed,
+      inlineWork,
+      messageDeliveries,
+    });
+  const history = useAgentTranscriptHistory({
     visibleTurnCount,
     setVisibleTurnCount,
     visible,
@@ -314,77 +161,42 @@ function AgentTranscriptComponent(props: AgentTranscriptProps) {
     hasEarlier,
     loadEarlierOnScroll,
     onLoadEarlier,
-    turnCount: turns.length,
+    turns,
     turnsRef,
     virtual,
-    scroller,
-    scrollerEl,
-    stickToBottom,
-    pinTranscript,
-    rememberScroll,
-    distanceFromBottom,
-    searchQuery,
+    scroller: viewport.scroller,
+    scrollerEl: viewport.scrollerEl,
+    stickToBottom: viewport.stickToBottom,
+    pinTranscript: viewport.pinTranscript,
+    rememberScroll: viewport.rememberScroll,
+    distanceFromBottom: viewport.distanceFromBottom,
+    searchQuery: viewport.searchQuery,
     trimHistoryRef,
-  });
-  const selectedTurns = useVirtualTurnSelection({
-    virtual,
-    scroller,
-    turns: turnsRef,
-  });
-  // A scheduled update can land while the chat's own turn is still running.
-  let activeTurnIndex = -1;
-  for (let index = turns.length - 1; index >= 0; index -= 1) {
-    const first = turns[index][0];
-    if (!first.monoHabit && first.role !== "handoff") {
-      activeTurnIndex = index;
-      break;
-    }
-  }
-  const hasOpened = useRef(visible);
-  hasOpened.current ||= visible;
-  useMeasuredHistory(scrollerEl, visible, turns, !!searchQuery, !virtual);
-  const startMargin = useWindowStartMargin({
-    virtual,
-    scroller: scrollerEl,
-    visible,
-    bottomAligned,
-    turnCount: turns.length,
-    loadingEarlier,
-    loadEarlierError,
-  });
-  useTranscriptReveal({
-    virtual,
-    scroller,
-    turns: turnsRef,
     windowRef,
-    visibleTurnCount: visibleTurnCountRef,
-    prepareToPrepend,
-    setVisibleTurnCount,
     setOpenWork,
-    setSearchCurrent,
-    setSearchQuery,
-    rememberScroll,
+    setSearchCurrent: viewport.setSearchCurrent,
+    setSearchQuery: viewport.setSearchQuery,
     onRevealReady,
     onNavigateReady,
   });
 
   refreshChatMotion.current = useBottomChatMotion(
-    scrollerEl,
+    viewport.scrollerEl,
     visible,
-    stickToBottom,
+    viewport.stickToBottom,
     blocks,
-    bottomAligned && !!busy && userTurns.current.count === 1,
+    bottomAligned && !!busy && userTurnCounter.count === 1,
     !!busy,
     historicalBlockIds,
     bottomAligned,
-    wheelHold,
+    viewport.wheelHold,
     bottomAligned,
-    rememberScroll,
+    viewport.rememberScroll,
   );
 
   const announcement = useReplyAnnouncement({
     busy,
-    modelName: currentModelName,
+    modelName: status.currentModelName,
     agentName,
   });
 
@@ -399,87 +211,64 @@ function AgentTranscriptComponent(props: AgentTranscriptProps) {
     openWork,
     toggleWork,
     visible,
-    preparingHandoff,
-    currentModelName,
-    waitingForApproval,
+    preparingHandoff: status.preparingHandoff,
+    currentModelName: status.currentModelName,
+    waitingForApproval: status.waitingForApproval,
     transcriptLayout,
     isMonoChat,
     seenBlocks,
     wasVisible,
-    searchCurrent,
+    searchCurrent: viewport.searchCurrent,
     editableUserBlockId,
     anchorTurn,
     promptAnchor,
   };
 
   return (
-    <div
-      ref={setScroller}
-      className={`agent-transcript h-full overflow-y-auto overscroll-none [overflow-anchor:none] font-mono text-[13px] leading-5${bottomAligned ? " mono-transcript-fades scrollbar-none" : ""}`}
-    >
-      <span className="sr-only" aria-live="polite" aria-atomic="true">
-        {announcement}
-      </span>
-      <TranscriptContent
-        bottomAligned={bottomAligned}
-        busy={!!busy}
-        virtual={virtual}
-        label={t("transcript.log.label")}
-      >
-        <TranscriptLead
-          onBackToLatest={
-            onReturnToLatest
-              ? () => {
-                  resetHistory();
-                  setSearchCurrent(null);
-                  setSearchQuery("");
-                  onReturnToLatest();
-                }
-              : undefined
-          }
-          loadEarlierOnScroll={loadEarlierOnScroll}
-          loadingEarlier={loadingEarlier}
-          loadEarlierError={loadEarlierError}
-          showEarlier={
-            !virtual &&
-            !loadEarlierOnScroll &&
-            (firstVisibleTurn > 0 || hasEarlier)
-          }
-          onLoadEarlier={() => void loadEarlier()}
-        />
-        {hasOpened.current ? (
-          <TranscriptWindow
-            ref={windowRef}
-            virtual={virtual}
-            turns={turns}
-            firstIndex={firstVisibleTurn}
-            scroller={scrollerEl}
-            startMargin={startMargin}
-            shift={prepending}
-            keepMounted={selectedTurns}
-            estimatedTurnHeight={320}
-            cacheKey={sessionId ?? turns[0]?.[0]?.id}
-          >
-            {(turn, absoluteIndex) => (
-              <TranscriptTurn
-                key={turn[0].id}
-                turn={turn}
-                absoluteIndex={absoluteIndex}
-                view={turnView}
-              />
-            )}
-          </TranscriptWindow>
-        ) : null}
-      </TranscriptContent>
-      {onAddToChat || onSaveSelectionNote ? (
-        <TranscriptSelectionMenu
-          selection={selection}
-          onAddToChat={onAddToChat}
-          onAddToNotes={onSaveSelectionNote}
-          onDismiss={dismissSelection}
-        />
-      ) : null}
-    </div>
+    <AgentTranscriptView
+      bottomAligned={bottomAligned}
+      busy={!!busy}
+      virtual={virtual}
+      label={t("transcript.log.label")}
+      announcement={announcement}
+      scrollerRef={viewport.setScroller}
+      onBackToLatest={
+        onReturnToLatest
+          ? () => {
+              history.resetHistory();
+              viewport.setSearchCurrent(null);
+              viewport.setSearchQuery("");
+              onReturnToLatest();
+            }
+          : undefined
+      }
+      loadEarlierOnScroll={loadEarlierOnScroll}
+      loadingEarlier={history.loadingEarlier}
+      loadEarlierError={history.loadEarlierError}
+      showEarlier={
+        !virtual &&
+        !loadEarlierOnScroll &&
+        (history.firstVisibleTurn > 0 || hasEarlier)
+      }
+      onLoadEarlier={() => void history.loadEarlier()}
+      turnList={{
+        opened: history.hasOpened.current,
+        virtual,
+        turns,
+        firstVisibleTurn: history.firstVisibleTurn,
+        scroller: viewport.scrollerEl,
+        startMargin: history.startMargin,
+        prepending: history.prepending,
+        selectedTurns: history.selectedTurns,
+        sessionId,
+        turnView,
+        windowRef,
+      }}
+      onAddToChat={onAddToChat}
+      onSaveSelectionNote={onSaveSelectionNote}
+      selection={viewport.selection}
+      onDismissSelection={viewport.dismissSelection}
+    />
   );
 }
 
