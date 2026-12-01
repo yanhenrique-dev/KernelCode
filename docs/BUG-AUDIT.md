@@ -92,10 +92,10 @@ backlog) e o commit correspondente quando fechado.
 | ID | Sev. | Confiança | Status | Local | Defeito |
 | --- | --- | --- | --- | --- | --- |
 | F2-01 | P1 | confirmado | **corrigido** (`6ca421b`) | `HtmlFilePreview.tsx:94-118`, `htmlPreview.ts:37-75` | HTML não confiável abre URL externa sozinho via `postMessage` |
-| F2-02 | P2 | confirmado | **corrigindo** | `chatBackground/config.ts:346-372` | Reset/quantidade 0 do tint volta ao reabrir |
-| F2-03 | P2 | confirmado | **corrigindo** | `chatBackground/profiles.ts:170-200` | Criar/renomear perfil “funciona” mas não persiste |
+| F2-02 | P2 | confirmado | **corrigido** (`bfd813c`) | `chatBackground/config.ts:346-372` | Reset/quantidade 0 do tint volta ao reabrir |
+| F2-03 | P2 | confirmado | **corrigido** (`bfd813c`) | `chatBackground/profiles.ts:170-200` | Criar/renomear perfil “funciona” mas não persiste |
 | F2-04 | P2 | confirmado | **corrigido** (`25a216a`) | `chatBackground/legacy.ts:15-41` | Migração apaga chaves antigas sem converter imagem/efeito |
-| F2-05 | P2 | confirmado | **corrigindo** | `chatBackground/config.ts:334-343` | Falha de `localStorage` é ignorada; config some no restart |
+| F2-05 | P2 | confirmado | **corrigido** (`bfd813c`) | `chatBackground/config.ts:334-343` | Falha de `localStorage` é ignorada; config some no restart |
 | F2-06 | P2 | confirmado | confirmado | `HtmlFilePreview.tsx:55-80` | Preview HTML re-prepara a cada tecla mesmo invisível |
 | F2-07 | P2 | confirmado | **corrigido** (`64bd9b4`) | `sessions/data/linkPreview.ts:31-35,116-137` | `trimUrlPunctuation` é O(n²) e congela o render |
 | F2-08 | P2 | confirmado | **corrigido** (`18c2602`) | `workspace/model/tabKeys.ts:64-124` | `Ctrl+1…8` falha em layouts que exigem Shift (AZERTY) |
@@ -127,6 +127,7 @@ backlog) e o commit correspondente quando fechado.
 | R1-06 | `5434215` | cargo test app_paths 8, forges, fmt, clippy |
 | F2-04 | `25a216a` | 104 testes chatBackground, 324 settings, eslint, boundaries |
 | R3-07 | `9501511` | cargo test azure_devops 32, fmt, clippy |
+| F2-02, F2-03, F2-05 | `bfd813c` | 196 testes settings, 200 ampliados, eslint, boundaries |
 | R3-05 | `b002a46` | cargo test work_item_http 8, cargo test 831, fmt, clippy |
 
 ## Fila P2 confirmada
