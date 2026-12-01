@@ -37,7 +37,8 @@
         "src/features/inbox/ui/**",
         "src/features/settings/ui/**",
         "src/features/source-control/ui/**",
-        "src/features/notes/ui/**"
+        "src/features/notes/ui/**",
+        "src/features/orchestration/ui/**"
       ]
     },
     {
