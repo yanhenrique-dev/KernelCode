@@ -72,7 +72,7 @@ backlog) e o commit correspondente quando fechado.
 
 | ID | Sev. | Confiança | Status | Local | Defeito |
 | --- | --- | --- | --- | --- | --- |
-| R3-01 | **P0** | confirmado | **corrigindo** | `worktrees/model.rs:33-51` | `git status` honra `core.fsmonitor` do repo: comando arbitrário ao abrir worktrees |
+| R3-01 | **P0** | confirmado | **corrigido** (`185165e`) | `worktrees/model.rs:33-51` | `git status` honra `core.fsmonitor` do repo: comando arbitrário ao abrir worktrees |
 | R3-02 | P1 | confirmado | confirmado | `gitlab/remote.rs:21-27` | PAT do GitLab trafega em HTTP claro |
 | R3-03 | P1 | confirmado | **corrigindo** | `gitlab/remote.rs:128-133`, `azure_devops/remote.rs:160-165` | PATH relativo executa o `git` plantado no repositório |
 | R3-04 | P2 | hipótese | hipótese | `azure_devops/http.rs:60-103` | Config “conectada” com PAT inválido/anônimo; 203 vira JSON inválido |
@@ -111,7 +111,7 @@ backlog) e o commit correspondente quando fechado.
 | F1-04 | `17b9941` | 6 testes, 82 vizinhos, ESLint, boundaries |
 | F1-03, F1-05 | `e8d5819` | 19 testes, 117 vizinhos, ESLint, boundaries |
 | R2-01 | `17db380` | cargo test pty 31, fmt, clippy |
-| R3-01 | pendente | — |
+| R3-01 | `185165e` | cargo test worktrees 11, fmt, clippy |
 | R1-01 | pendente | — |
 | R3-03 | pendente | — |
 | F2-01 | pendente | — |
