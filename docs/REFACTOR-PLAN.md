@@ -276,3 +276,18 @@ Próxima fila — Onda 8: segunda passada do `App` (layout/painéis/views/shell;
 Gate: `check:all` verde (626 arquivos / 5.017 testes; Rust 789; browser 6/6; boundaries 24/24). Meta histórica do `App.tsx` (< 800) batida com folga; `workspaceModelBridge.ts` manteve `connections`/`checkpoint` em 24/24.
 
 Próxima fila — Onda 9: `opencode.ts` (2.799), `opencodeClient.ts` (1.742), `apply.ts` (1.703), `appearance.ts` (1.492), `layout.ts` (1.488) e `control.rs` (1.349). Segunda passada: `useWorkspaceOrchestration` (507), `useNavigationMenuActions` (358) e `LinkedWorkItemPanels` (324).
+
+### Onda 9
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `opencode.ts` | 2.799 | **55** + 18 módulos | `82bc56a` |
+| `opencodeClient.ts` | 1.742 | **296** + 10 módulos | `669a8e4` |
+| `apply.ts` | 1.703 | **12** + 8 módulos | `0bbcd41` |
+| `appearance.ts` | 1.492 | **364** + 7 módulos | `a61cd34` |
+| `layout.ts` | 1.488 | **123** + 9 módulos | `a167ac2` |
+| `control.rs` | 1.349 | **35** + 8 módulos | `c024848` |
+
+Gate: `check:all` verde (626 arquivos / 5.017 testes; Rust 789; browser 6/6; boundaries 24/24). `integrations-to-features` voltou a 23/23.
+
+Próxima fila — Onda 10: `githubTasks.ts` (1.431), `editorGit.ts` (1.396), `AutomationsView.tsx` (1.388), `sessionStore.ts` (1.367), `FileEditor.tsx` (1.362) e `checkpoint.rs` (1.336).
