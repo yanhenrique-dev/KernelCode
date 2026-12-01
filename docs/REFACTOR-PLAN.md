@@ -291,3 +291,18 @@ Próxima fila — Onda 9: `opencode.ts` (2.799), `opencodeClient.ts` (1.742), `a
 Gate: `check:all` verde (626 arquivos / 5.017 testes; Rust 789; browser 6/6; boundaries 24/24). `integrations-to-features` voltou a 23/23.
 
 Próxima fila — Onda 10: `githubTasks.ts` (1.431), `editorGit.ts` (1.396), `AutomationsView.tsx` (1.388), `sessionStore.ts` (1.367), `FileEditor.tsx` (1.362) e `checkpoint.rs` (1.336).
+
+### Onda 10
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `githubTasks.ts` | 1.431 | **105** + 10 módulos | `2691d04` |
+| `editorGit.ts` | 1.396 | **97** + 7 módulos | `ee181ad` |
+| `AutomationsView.tsx` | 1.388 | **67** + 10 módulos | `ec8166d` |
+| `sessionStore.ts` | 1.367 | **55** + 7 módulos | `8540292` |
+| `FileEditor.tsx` | 1.362 | **244** + 11 módulos | `3d75d49` |
+| `checkpoint.rs` | 1.336 | **47** + 6 módulos | `adbdd64` |
+
+Gate: `check:all` verde (626 arquivos / 5.017 testes; Rust 789; browser 6/6; boundaries 24/24).
+
+Próxima fila — Onda 11: `InboxView.tsx` (1.289), `agentApp.ts` (1.289), `GitChangesPanel.tsx` (1.252), `preview.ts` (1.234), `AppearancePage.tsx` (1.214) e `automations.rs` (1.323). Depois: `AgentMarkdown` (1.202), `NotesView` (1.169), `mcp.rs` (1.315), `discord_presence.rs` (1.290) e `worktrees.rs` (1.221).
