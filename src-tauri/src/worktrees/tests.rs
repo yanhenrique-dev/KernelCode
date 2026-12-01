@@ -38,6 +38,53 @@ fn repo() -> Repo {
     Repo(dir)
 }
 
+#[cfg(unix)]
+fn fsmonitor_command(marker: &Path) -> String {
+    format!("sh -c 'touch {}'", marker.display())
+}
+
+#[cfg(unix)]
+#[test]
+fn fsmonitor_from_repository_config_never_runs_in_listing_or_removal_preflight() {
+    let repo = repo();
+    let root = repo.0.join("repo");
+    let tree = create(&root, "feature", "main", false).unwrap();
+    let path = Path::new(&tree.path);
+
+    // A downloaded repository can point core.fsmonitor at a program. Opening
+    // its worktrees and the removal preflight must never execute it.
+    let list_marker = repo.0.join("fsmonitor-list-ran");
+    let check_marker = repo.0.join("fsmonitor-check-ran");
+
+    git_checked(
+        &root,
+        &["config", "core.fsmonitor", &fsmonitor_command(&list_marker)],
+    )
+    .unwrap();
+    let trees = list(&root).unwrap();
+    // git_worktrees also asks each checkout for its dirty state.
+    git(path, &["status", "--porcelain", "--untracked-files=normal"]).unwrap();
+    let list_ran = list_marker.exists();
+
+    git_checked(
+        &root,
+        &[
+            "config",
+            "core.fsmonitor",
+            &fsmonitor_command(&check_marker),
+        ],
+    )
+    .unwrap();
+    check_removal(&root, path, false, false).unwrap();
+    let check_ran = check_marker.exists();
+
+    assert_eq!(trees.len(), 2);
+    assert!(
+        !list_ran && !check_ran,
+        "core.fsmonitor ran (listing: {list_ran}, removal preflight: {check_ran})"
+    );
+}
+
 #[test]
 fn parses_literal_paths_and_worktree_flags() {
     let trees = parse_worktrees("worktree /repo\0HEAD abc\0branch refs/heads/main\0\0worktree /a\nquoted\"path\0HEAD def\0detached\0locked reason\0prunable missing\0\0");

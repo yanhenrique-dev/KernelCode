@@ -1,7 +1,6 @@
 //! Worktree model, Git plumbing and repository/status queries.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde::Serialize;
 
@@ -31,15 +30,16 @@ pub struct Worktrees {
 }
 
 pub(super) fn git(root: &Path, args: &[&str]) -> AppResult<String> {
-    let mut command = Command::new("git");
-    let output = command
+    // `fs::git_cmd` pins `core.fsmonitor=false`, so opening a repository the
+    // app did not create can never execute a program named in its config.
+    // `GIT_CONFIG_NOSYSTEM` is defense in depth against system-wide config.
+    let output = crate::fs::git_cmd()
         .arg("-C")
         .arg(root)
         .args(args)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")
-        // `status` runs git-lfs on LFS files; see `fs::git_cmd`.
-        .env("PATH", crate::harness::cached_gui_search_path())
         .output()
         .map_err(|e| e.to_string())?;
     if !output.status.success() {
