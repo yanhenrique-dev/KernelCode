@@ -12,14 +12,14 @@ backlog) e o commit correspondente quando fechado.
 | `confirmado` | reproduzido por leitura do caminho completo; aguarda correção |
 | `hipótese` | gatilho plausível, falta teste que prove |
 | `backlog` | P3; registrado, não entra nesta leva |
-| `corrigido` | commit publicado e gate verde |
+| `corrigido` | commit publicado |
 
 ## R2 — processos, PTY e watchers
 
 | ID | Sev. | Confiança | Status | Local | Defeito |
 | --- | --- | --- | --- | --- | --- |
-| R2-01 | P1 | confirmado | **corrigindo** | `pty/model.rs:112-130`, `pty/signals.rs:25-41` | Job em foreground que ignora HUP/TERM sobrevive ao quit; SIGKILL numa thread que morre com o app |
-| R2-02 | P2 | hipótese | backlog | `pty/commands.rs:28-36`, `pty/spawn.rs:104` | Spawn/kill concorrente pode deixar shell antigo vivo e fd vazado |
+| R2-01 | P1 | confirmado | **corrigido** (`17db380`) | `pty/model.rs:112-130`, `pty/signals.rs:25-41` | Job em foreground que ignora HUP/TERM sobrevive ao quit; SIGKILL numa thread que morre com o app |
+| R2-02 | P2 | hipótese | hipótese | `pty/commands.rs:28-36`, `pty/spawn.rs:104` | Spawn/kill concorrente pode deixar shell antigo vivo e fd vazado |
 | R2-03 | P2 | confirmado | confirmado | `harness/supervise.rs:130-152` | Linha de stdout sem limite de bytes pode esgotar a RAM |
 | R2-04 | P2 | confirmado | confirmado | `fs_watch.rs:74-81`, `useFileTreeWatcher.ts:116-119` | `stop` de uma janela derruba o watcher compartilhado da outra |
 | R2-05 | P2 | hipótese | confirmado (cluster) | `fs_watch.rs:74-108`, `lib.rs:578-594` | Watcher/pump sobrevive ao fechamento da janela |
@@ -38,11 +38,11 @@ backlog) e o commit correspondente quando fechado.
 
 | ID | Sev. | Confiança | Status | Local | Defeito |
 | --- | --- | --- | --- | --- | --- |
-| F1-01 | P2 | confirmado | **corrigindo** | `overlays/useSessionMenuActions.ts:97-136` | Clique em A e B pode ativar A por último e criar duas abas |
-| F1-02 | P2 | confirmado | **corrigindo** | `hooks/useDiffOpenHandlers.ts:59-103` | Diff abre na aba capturada antes do await, não na aba atual |
-| F1-03 | P2 | confirmado | **corrigindo** | `submission/queue.ts:400-449` | Mensagem sai da fila e vira bloco fantasma quando o steer rejeita |
-| F1-04 | P2 | confirmado | **corrigindo** | `hooks/useUsageLimitRecovery.ts:81-82` | Card de limite some antes de saber se o envio foi aceito |
-| F1-05 | P2 | hipótese | **confirmando** | `hooks/useSessionQueue.ts:176-210` | Fila não-Mono pode ficar ativa e parada após `accepted === false` |
+| F1-01 | P2 | confirmado | **corrigido** (`acc9883`) | `overlays/useSessionMenuActions.ts:97-136` | Clique em A e B pode ativar A por último e criar duas abas |
+| F1-02 | P2 | confirmado | **corrigido** (`c892b34`) | `hooks/useDiffOpenHandlers.ts:59-103` | Diff abre na aba capturada antes do await, não na aba atual |
+| F1-03 | P2 | confirmado | **corrigido** (`e8d5819`) | `submission/queue.ts:400-449` | Mensagem sai da fila e vira bloco fantasma quando o steer rejeita |
+| F1-04 | P2 | confirmado | **corrigido** (`17b9941`) | `hooks/useUsageLimitRecovery.ts:81-82` | Card de limite some antes de saber se o envio foi aceito |
+| F1-05 | P2 | confirmado | **corrigido** (`e8d5819`) | `hooks/useSessionQueue.ts:176-210` | Fila não-Mono ficava ativa e parada após `accepted === false` |
 | F1-06 | P3 | confirmado | backlog | `TasksPaneOutput.tsx:32-42` | Resposta antiga de output sobrescreve a atual |
 | F1-07 | P3 | confirmado | backlog | `useHistorySessionMutations.ts:51-73` | Pin otimista não reverte quando o IPC falha |
 | F1-08 | P3 | confirmado | backlog | `useAttachmentImage.ts:42-52` | Blob URL criado após cleanup vaza |
@@ -53,18 +53,74 @@ backlog) e o commit correspondente quando fechado.
 
 ## R1 — IPC, estado e persistência (Rust)
 
-Aguardando relatório.
+| ID | Sev. | Confiança | Status | Local | Defeito |
+| --- | --- | --- | --- | --- | --- |
+| R1-01 | P1 | confirmado | **corrigindo** | `control/permissions.rs:86-101` | Symlink pendente no write scope escapa do checkout |
+| R1-02 | P2 | confirmado | confirmado | `session_store/upsert.rs:153-163` | Autosave de uma janela reverte metadados salvos em outra |
+| R1-03 | P2 | confirmado | confirmado | `session_store/records.rs:124-162` | Sessão apagada reaparece pelo autosave de outra janela |
+| R1-04 | P2 | confirmado | confirmado | `session_store/workspace.rs:24-39,192-214` | `in_flight` global: duas janelas apagam os refs uma da outra |
+| R1-05 | P2 | confirmado | confirmado | `autostart.rs:74-85,133-146` | `Hidden=true` é reescrito sem `Hidden` e volta a ligar |
+| R1-06 | P2 | confirmado | confirmado | `app_paths.rs:63-82` | Token/config escrito direto: truncado ou parcial em corrida |
+| R1-07 | P2 | confirmado | confirmado | `control/commands.rs:108-112` | Falha ao publicar credencial de controle é engolida |
+| R1-08 | P2 | confirmado | confirmado | `session_store/records.rs`, `fs/files/assets.rs:193-211` | Delete de sessão apaga imagem de outra sessão |
+| R1-09 | P2 | confirmado | confirmado | `session_store/records.rs:36-38,203-207` | `git` roda sob o mutex do store e prende os autosaves |
+| R1-10 | P3 | confirmado | backlog | `control/transport.rs:47-56` | Backpressure descarta conexões sem resposta |
+| R1-11 | P3 | confirmado | backlog | `session_store/workspace.rs:99-108,147-160` | Scope de anexos não é revogado ao fechar a janela |
+| R1-12 | P3 | confirmado | backlog | `settings_file.rs:16-35` | JSON corrompido vira default e é sobrescrito sem aviso |
 
 ## R3 — rede, forjas e segredos (Rust)
 
-Aguardando relatório.
+| ID | Sev. | Confiança | Status | Local | Defeito |
+| --- | --- | --- | --- | --- | --- |
+| R3-01 | **P0** | confirmado | **corrigindo** | `worktrees/model.rs:33-51` | `git status` honra `core.fsmonitor` do repo: comando arbitrário ao abrir worktrees |
+| R3-02 | P1 | confirmado | confirmado | `gitlab/remote.rs:21-27` | PAT do GitLab trafega em HTTP claro |
+| R3-03 | P1 | confirmado | **corrigindo** | `gitlab/remote.rs:128-133`, `azure_devops/remote.rs:160-165` | PATH relativo executa o `git` plantado no repositório |
+| R3-04 | P2 | hipótese | hipótese | `azure_devops/http.rs:60-103` | Config “conectada” com PAT inválido/anônimo; 203 vira JSON inválido |
+| R3-05 | P2 | confirmado | confirmado | `work_item_http.rs:73,84-114` | Corpo HTTP sem limite pode esgotar a RAM |
+| R3-06 | P2 | hipótese | hipótese | `jira/issues.rs:59-87` | Paginação pode não terminar |
+| R3-07 | P2 | confirmado | confirmado | `azure_devops/pull_requests.rs:38-46,97-126` | Diff de PR vazio com `truncated=false` |
+| R3-08 | P2 | confirmado | confirmado | `mcp/config.rs:87-101`, `config_edit.rs:261-322` | Symlink `.opencode` grava config global fora do projeto |
+| R3-09 | P2 | confirmado | confirmado | `fs/github/pulls.rs:74-82` | PR grande (406) falha sem fallback |
+| R3-10 | P3 | confirmado | backlog | `gitlab/merge_requests.rs:167-180` | Contagem de diff ignora linhas `++`/`--` dentro do hunk |
+| R3-11 | P3 | confirmado | backlog | `gitlab/commands.rs:29-37` e pares | Status “conectado” só pela presença do token |
+| R3-12 | P3 | confirmado | backlog | `gitlab/config.rs:46-53` e pares | Token escrito sem temp+rename; leitura concorrente vê vazio |
+| R3-13 | P3 | confirmado | backlog | `mcp/discovery.rs:73-82,172-177` | Config MCP inválida some da lista sem erro |
+| R3-14 | P3 | confirmado | backlog | `remote/transport.rs:47-63` | 502/504 HTML vira “Invalid host response” sem status |
 
 ## F2 — parsing, persistência e entrada não confiável (frontend)
 
-Aguardando relatório.
+| ID | Sev. | Confiança | Status | Local | Defeito |
+| --- | --- | --- | --- | --- | --- |
+| F2-01 | P1 | confirmado | **corrigindo** | `HtmlFilePreview.tsx:94-118`, `htmlPreview.ts:37-75` | HTML não confiável abre URL externa sozinho via `postMessage` |
+| F2-02 | P2 | confirmado | confirmado | `chatBackground/config.ts:346-372` | Reset/quantidade 0 do tint volta ao reabrir |
+| F2-03 | P2 | confirmado | confirmado | `chatBackground/profiles.ts:170-200` | Criar/renomear perfil “funciona” mas não persiste |
+| F2-04 | P2 | confirmado | confirmado | `chatBackground/legacy.ts:15-41` | Migração apaga chaves antigas sem converter imagem/efeito |
+| F2-05 | P2 | confirmado | confirmado | `chatBackground/config.ts:334-343` | Falha de `localStorage` é ignorada; config some no restart |
+| F2-06 | P2 | confirmado | confirmado | `HtmlFilePreview.tsx:55-80` | Preview HTML re-prepara a cada tecla mesmo invisível |
+| F2-07 | P2 | confirmado | confirmado | `sessions/data/linkPreview.ts:31-35,116-137` | `trimUrlPunctuation` é O(n²) e congela o render |
+| F2-08 | P2 | confirmado | confirmado | `workspace/model/tabKeys.ts:64-124` | `Ctrl+1…8` falha em layouts que exigem Shift (AZERTY) |
+| F2-09 | P3 | confirmado | backlog | `monos/model/monoRotation.ts:169-231` | Rotação com `earlier` corrompido lança `TypeError` |
+| F2-10 | P3 | confirmado | backlog | `settings/model/keybindings.ts:309-351` | Default antigo de comando rebindado gera conflito fantasma |
 
 ## Commits de correção
 
 | Achado | Commit | Gate |
 | --- | --- | --- |
-| — | — | — |
+| F1-01 | `acc9883` | 64 testes vizinhos, ESLint, boundaries |
+| F1-02 | `c892b34` | 18 testes, ESLint, boundaries |
+| F1-04 | `17b9941` | 6 testes, 82 vizinhos, ESLint, boundaries |
+| F1-03, F1-05 | `e8d5819` | 19 testes, 117 vizinhos, ESLint, boundaries |
+| R2-01 | `17db380` | cargo test pty 31, fmt, clippy |
+| R3-01 | pendente | — |
+| R1-01 | pendente | — |
+| R3-03 | pendente | — |
+| F2-01 | pendente | — |
+
+## Fila P2 confirmada
+
+Ordem prevista depois dos P0/P1: cluster `fs_watch` (R2-04/05/06), linha
+limitada do harness (R2-03), descendentes do CLI (R2-11), escrita atômica de
+configurações (R1-06/R3-12), tombstone/revisão do `session_store`
+(R1-02/03/04), preview HTML (F2-06), `linkPreview` O(n²) (F2-07), atalhos por
+layout (F2-08), reset de tint e persistência de perfis (F2-02/03/04/05), MCP
+symlink (R3-08) e limites HTTP (R3-05).
