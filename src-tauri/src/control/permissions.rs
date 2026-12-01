@@ -1,6 +1,6 @@
 //! Token checks, namespace guards and project-relative path validation.
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use crate::error::AppResult;
 
@@ -82,10 +82,19 @@ pub(super) fn resolve_scope(root: &Path, value: &str) -> AppResult<String> {
     {
         return Err("Write scopes must be project-relative paths without '..'".into());
     }
+    // Normalize redundant and trailing separators: `lstat("link/")` follows the
+    // link, which would hide a dangling symlink from the check below.
+    let path: PathBuf = path.components().collect();
     let root = std::fs::canonicalize(root).map_err(|e| e.to_string())?;
     let mut existing = root.join(path);
     let mut missing = Vec::new();
     while !existing.exists() {
+        // `exists` follows symlinks, so a dangling link looks like a missing
+        // component. Treating it as new would let a later write follow the link
+        // outside the checkout.
+        if std::fs::symlink_metadata(&existing).is_ok() {
+            return Err("Write scope contains a dangling symlink".into());
+        }
         missing.push(existing.file_name().ok_or("Invalid scope")?.to_os_string());
         if !existing.pop() {
             return Err("Invalid scope".into());

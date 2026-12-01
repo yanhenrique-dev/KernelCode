@@ -288,6 +288,48 @@ fn scopes_reject_escape_and_resolve_new_files() {
     }
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[cfg(unix)]
+#[test]
+fn scopes_reject_dangling_symlink_escapes() {
+    struct TempTree(std::path::PathBuf);
+    impl Drop for TempTree {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let outside = std::env::temp_dir().join(format!(
+        "kernelcode-scope-outside-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
+    std::fs::create_dir_all(&outside).unwrap();
+    let _outside = TempTree(outside.clone());
+    let root = std::env::temp_dir().join(format!(
+        "kernelcode-scope-root-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+    let _root = TempTree(root.clone());
+
+    // The target does not exist, so `Path::exists` reports the link as missing
+    // and a write through it would create the file outside the checkout.
+    let target = outside.join("authorized_keys");
+    std::os::unix::fs::symlink(&target, root.join("link")).unwrap();
+    assert!(!target.exists());
+
+    for scope in ["link", "link/"] {
+        let error = resolve_scope(&root, scope).unwrap_err();
+        assert!(
+            error.to_string().contains("dangling symlink"),
+            "unexpected error for {scope}: {error}"
+        );
+    }
+    assert!(resolve_scope(&root, "src/new.ts")
+        .unwrap()
+        .ends_with("/src/new.ts"));
+}
+
 #[test]
 fn checkout_reservations_include_nested_folders() {
     assert!(paths_overlap("/repo", "/repo/src"));
