@@ -56,8 +56,8 @@ backlog) e o commit correspondente quando fechado.
 | ID | Sev. | Confiança | Status | Local | Defeito |
 | --- | --- | --- | --- | --- | --- |
 | R1-01 | P1 | confirmado | **corrigido** (`3c9f2b9`) | `control/permissions.rs:86-101` | Symlink pendente no write scope escapa do checkout |
-| R1-02 | P2 | confirmado | **corrigindo** | `session_store/upsert.rs:153-163` | Autosave de uma janela reverte metadados salvos em outra |
-| R1-03 | P2 | confirmado | **corrigindo** | `session_store/records.rs:124-162` | Sessão apagada reaparece pelo autosave de outra janela |
+| R1-02 | P2 | confirmado | **corrigido** (`8d5f00a`) | `session_store/upsert.rs:153-163` | Autosave de uma janela reverte metadados salvos em outra |
+| R1-03 | P2 | confirmado | **corrigido** (`8d5f00a`) | `session_store/records.rs:124-162` | Sessão apagada reaparece pelo autosave de outra janela |
 | R1-04 | P2 | confirmado | confirmado | `session_store/workspace.rs:24-39,192-214` | `in_flight` global: duas janelas apagam os refs uma da outra |
 | R1-05 | P2 | confirmado | **corrigido** (`462e1b0`) | `autostart.rs:74-85,133-146` | `Hidden=true` é reescrito sem `Hidden` e volta a ligar |
 | R1-06 | P2 | confirmado | **corrigido** (`5434215`) | `app_paths.rs:63-82` | Token/config escrito direto: truncado ou parcial em corrida |
@@ -129,6 +129,7 @@ backlog) e o commit correspondente quando fechado.
 | R3-07 | `9501511` | cargo test azure_devops 32, fmt, clippy |
 | F2-02, F2-03, F2-05 | `bfd813c` | 196 testes settings, 200 ampliados, eslint, boundaries |
 | R3-09 | `3ab73b8` | cargo test github 47, fmt, clippy |
+| R1-02, R1-03 | `8d5f00a` | cargo test session_store 87, cargo test 850, fmt, clippy |
 | R3-05 | `b002a46` | cargo test work_item_http 8, cargo test 831, fmt, clippy |
 
 ## Fila P2 confirmada
