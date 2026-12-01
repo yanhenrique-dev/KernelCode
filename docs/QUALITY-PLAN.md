@@ -1,0 +1,144 @@
+# Plano de qualidade — caça a bugs e segunda passada de clean code
+
+## Contexto
+
+As 22 ondas de refatoração eliminaram os god modules: nenhum arquivo de
+produção TypeScript passa de 600 linhas e o maior módulo Rust funcional tem
+562. A base está estável: 5.046 testes TS, 789 Rust, browser 6/6, boundaries
+24/24.
+
+O gargalo agora não é mais tamanho de arquivo. É **defeito silencioso**:
+caminhos de erro engolidos, corridas de ciclo de vida, parsing de entrada não
+confiável e estados que sobrevivem a operações assíncronas. Em paralelo, ainda
+há 72 arquivos entre 400 e 600 linhas que concentram responsabilidade demais
+para revisão.
+
+Este plano separa as duas coisas. Primeiro bugs; depois legibilidade. Nunca no
+mesmo commit.
+
+## Princípios
+
+1. **Bug real antes de estilo.** Um achado só entra se tiver gatilho concreto,
+   impacto descrito e caminho de código identificado.
+2. **Teste primeiro.** Todo P0/P1/P2 corrigido ganha um teste de regressão que
+   falha no código atual e passa no corrigido.
+3. **Fix e refactor não se misturam.** O commit de correção é mínimo; o split
+   vem depois, em commit próprio.
+4. **Auditoria é read-only.** Os agentes de auditoria não editam a árvore.
+5. **Escopo por arquivo.** Um agente de correção toca apenas o cluster do
+   achado e seus testes.
+6. **Gate por onda.** `check:all`, browser quando houver UI, boundaries e
+   auditoria de escopo.
+
+## Rubrica de severidade
+
+| Nível | Critério | Ação |
+| --- | --- | --- |
+| **P0** | Crash, perda de dados, execução de comando/URL não confiável, vazamento de segredo | Corrigir imediatamente, com teste |
+| **P1** | Fluxo principal quebrado, corrupção silenciosa, processo órfão, estado preso | Corrigir na onda |
+| **P2** | Edge case reproduzível com impacto real (arquivo grande, input estranho, concorrência) | Corrigir na onda |
+| **P3** | Cosmético, teórico, melhoria de mensagem | Registrar no backlog, não corrigir agora |
+
+Achados sem reprodução ficam marcados como **hipótese** e não viram commit até
+serem confirmados.
+
+## Ondas
+
+### Onda 23 — Auditoria Rust (read-only, 3 agentes)
+
+| Agente | Escopo | Foco |
+| --- | --- | --- |
+| R1 | `commands/`, `control/`, `session_store/`, `settings_file.rs`, `app_paths.rs`, `autostart.rs`, `desktop_integration.rs`, `error.rs` | Validação de IPC, path traversal, erro engolido, escrita não atômica, lock em async |
+| R2 | `pty*`, `harness/**`, `fs_watch*`, `worktree_lifecycle.rs`, `power.rs`, `pasteboard.rs`, `background_work.rs` | Órfãos, double-kill, kill antes do spawn, timeout, watcher duplicado, output após exit |
+| R3 | `gitlab/`, `azure_devops/`, `jira/`, `linear/`, `worktrees/`, `remote/`, `link_preview/`, `work_item_http.rs`, `fs/github.rs`, `mcp/`, `opencode_account.rs`, `ssh_askpass.rs` | HTTP sem timeout/status, paginação, token em log/erro, URL/path injection, parsing |
+
+### Onda 24 — Auditoria frontend (read-only, 2 agentes)
+
+| Agente | Escopo | Foco |
+| --- | --- | --- |
+| F1 | `app/hooks/`, `app/shell/`, `features/workspace/`, `features/orchestration/`, `features/connections/`, `shared/hooks/`, `integrations/harness/core/` | Corrida de efeito, closure velha, timer/listener sem cleanup, double-submit, update após unmount, rollback otimista |
+| F2 | `features/settings/model/`, `features/automations/model/`, `features/monos/model/`, `features/sessions/model/{userQuestion,handoff,catalog}`, `features/files/`, markdown/link preview, `shared/lib/` | JSON/localStorage sem guarda, migração de schema, dado corrompido, XSS/URL perigosa, path, perda de dado |
+
+### Onda 25 — Correção dos bugs confirmados
+
+- Triagem dos relatórios: P0/P1/P2 confirmados entram; hipóteses vão para o
+  backlog com o teste que as provaria.
+- Um agente por cluster de arquivo, com teste de regressão antes do fix.
+- Commits `fix(<área>): ...`, um achado por commit.
+- Gate completo ao final da onda.
+
+### Onda 26 — Clean code 500–600 (28 arquivos)
+
+Quatro lotes, agrupados por feature para evitar conflito:
+
+| Lote | Arquivos |
+| --- | --- |
+| A | `orchestrationControl.ts`, `SearchableProjectPicker.tsx`, `ProfilesTab.tsx`, `Popover.tsx` |
+| B | `TabGroupMenu.tsx`, `McpSettings.tsx`, `BinaryFileView.tsx`, `TranscriptToolCall.tsx` |
+| C | `SkillsPage.tsx`, `MonoChangesView.tsx`, `ProjectBackgroundDialog.tsx`, `child.ts` |
+| D | `useWorkspaceTabLifecycle.ts`, `PerformanceSection.tsx`, `userQuestion.ts`, `BranchPicker.tsx` |
+| E | `keybindings.ts`, `mono.ts`, `registry.ts`, `workspaceTabGroups.ts` |
+| F | `snakeArcade.ts`, `AgentTranscript.tsx`, `CheckRepairProgress.tsx`, `ComposerRunner.tsx` |
+| G | `profiles.ts`, `useWorkspaceOrchestration.tsx`, `OpenCodeSettings.tsx`, `InboxPage.tsx` |
+| H | `MonoComposer.tsx`, `automations.ts`, `handoff.ts`, `SurfaceTabs.tsx` |
+
+Meta: nenhum arquivo acima de 400 linhas ao final da onda. Mesmos invariantes
+das ondas 1–22 (fachada, exports, DOM/aria, comparação diferencial quando
+couber).
+
+### Onda 27 — Clean code 400–500 (44 arquivos)
+
+Seis lotes por feature. Mesma regra: extrair responsabilidade, não criar
+camadas cerimoniais. Arquivos com forte acoplamento a modelo podem permanecer
+acima de 400 se o split não reduzir custo real — decisão registrada.
+
+### Onda 28 — Endurecimento e fechamento
+
+- Revisar os 23 `catch` silenciosos: cada um vira log, propagação ou comentário
+  justificando o descarte.
+- Cobrir com teste os fluxos corrigidos que ainda não tinham cobertura.
+- Atualizar `docs/ARCHITECTURE.md` e este plano com o registro final.
+- Gate completo e CI verde.
+
+## Formato do relatório de auditoria
+
+Cada agente entrega, em português:
+
+| Campo | Conteúdo |
+| --- | --- |
+| ID | `R1-01`, `F2-03`... |
+| Severidade | P0–P3 |
+| Confiança | confirmado / hipótese |
+| Local | `arquivo:linha` |
+| Sintoma | o que o usuário vê ou perde |
+| Gatilho | passos concretos que levam ao defeito |
+| Causa | por que o código atual falha |
+| Correção sugerida | mudança mínima, sem refactor |
+| Teste | como provar (arquivo/cenário) |
+
+Regras do relatório: máximo 15 achados por agente, ordenados por severidade;
+sem itens de estilo, nomenclatura ou "seria bom"; `unwrap` só conta se estiver
+em caminho de produção alcançável por input; avisos de lint já aceitos pelo CI
+não são bugs.
+
+## Gate de cada onda
+
+```bash
+pnpm run check:all
+pnpm exec playwright test tests/browser/app.spec.ts --project=chromium
+node --test scripts/audit-scope.test.cjs
+```
+
+Rust: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+`cargo test`. Browser só quando a mudança tocar UI.
+
+## Registro
+
+| Onda | Status | Commits | Gate |
+| --- | --- | --- | --- |
+| 23 — auditoria Rust | em execução | — | — |
+| 24 — auditoria frontend | em execução | — | — |
+| 25 — correções | pendente | — | — |
+| 26 — clean code 500–600 | pendente | — | — |
+| 27 — clean code 400–500 | pendente | — | — |
+| 28 — endurecimento | pendente | — | — |
