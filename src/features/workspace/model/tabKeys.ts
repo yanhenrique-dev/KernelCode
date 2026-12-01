@@ -95,6 +95,13 @@ export function tabCommand(e: KeyboardEvent): TabCommand | null {
     if (e.key === "ArrowRight") return "next-project";
     if (key === "d") return "split-down";
     if (key === "w") return "close-all";
+    // French AZERTY and similar layouts require Shift to type a digit. The
+    // event still reports the digit in `key`; accept the matching physical
+    // key so Ctrl+Shift+1 on US ("!") stays a distinct chord.
+    const digit = /^Digit([1-9])$/.exec(e.code)?.[1];
+    if (digit && key === digit) {
+      return { activate: digit === "9" ? -1 : Number(digit) - 1 };
+    }
     return null;
   }
 

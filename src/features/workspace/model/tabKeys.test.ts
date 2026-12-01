@@ -144,6 +144,37 @@ describe("tabCommand", () => {
     ).toBe("next-project");
   });
 
+  it("activates digits with Ctrl when the layout needs Shift to type them", () => {
+    expect(
+      tabCommand(
+        key({ key: "1", code: "Digit1", ctrlKey: true, shiftKey: true }),
+      ),
+    ).toEqual({ activate: 0 });
+    expect(
+      tabCommand(
+        key({ key: "8", code: "Digit8", ctrlKey: true, shiftKey: true }),
+      ),
+    ).toEqual({ activate: 7 });
+    expect(
+      tabCommand(
+        key({ key: "9", code: "Digit9", ctrlKey: true, shiftKey: true }),
+      ),
+    ).toEqual({ activate: -1 });
+    expect(
+      tabCommand(key({ key: "1", code: "Digit1", ctrlKey: true })),
+    ).toEqual({ activate: 0 });
+  });
+
+  it("keeps Shift+digit as a distinct chord where it produces a symbol", () => {
+    // US layout: Ctrl+Shift+1 reports "!" for Digit1. That is not the fixed
+    // Ctrl+1 tab contract, so it must not activate the first tab.
+    expect(
+      tabCommand(
+        key({ key: "!", code: "Digit1", ctrlKey: true, shiftKey: true }),
+      ),
+    ).toBeNull();
+  });
+
   it("uses unshifted ctrl arrows to switch sessions in the current tab", () => {
     expect(tabCommand(key({ key: "ArrowUp", ctrlKey: true }))).toBe(
       "prev-session-in-tab",

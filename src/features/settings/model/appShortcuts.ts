@@ -42,7 +42,11 @@ export function resolveAppShortcut(event: AppShortcutEvent): string | null {
   if (event.altKey) return null;
   const key = event.key.toLowerCase();
   for (const [command, expected, shift] of APP_SHORTCUTS) {
-    if (key !== expected || event.shiftKey !== shift) continue;
+    if (key !== expected) continue;
+    // Layouts that need Shift to type punctuation still report the resulting
+    // character, so Shift must not disqualify those keys. Letters keep Shift
+    // significant: Ctrl+B and Ctrl+Shift+B are different commands.
+    if (/^[a-z]$/.test(expected) && event.shiftKey !== shift) continue;
     return keybindingPressed(command, event, true) ? command : null;
   }
   return null;

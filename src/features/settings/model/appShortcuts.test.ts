@@ -52,6 +52,36 @@ describe("resolveAppShortcut", () => {
     ).toBe("App: Toggle Session Sidebar");
   });
 
+  it("accepts Shift when the layout needs it to type punctuation", () => {
+    expect(
+      resolveAppShortcut(
+        key({ key: ",", code: "Comma", ctrlKey: true, shiftKey: true }),
+      ),
+    ).toBe("App: Settings");
+  });
+
+  it("keeps letter chords distinct by Shift", () => {
+    expect(
+      resolveAppShortcut(key({ key: "b", code: "KeyB", ctrlKey: true })),
+    ).toBe("App: Toggle Sidebar");
+    expect(
+      resolveAppShortcut(
+        key({ key: "B", code: "KeyB", ctrlKey: true, shiftKey: true }),
+      ),
+    ).toBe("App: Toggle Session Sidebar");
+  });
+
+  it("gives a custom punctuation chord priority over the default symbol", () => {
+    saveKeybindingOverride("App: Search", {
+      shortcut: "Control+Shift+Comma",
+    });
+    expect(
+      resolveAppShortcut(
+        key({ key: ",", code: "Comma", ctrlKey: true, shiftKey: true }),
+      ),
+    ).toBe("App: Search");
+  });
+
   it("ignores a chord while an IME is composing", () => {
     // The maintainer's blocker: these used to fire mid-composition.
     for (const chord of [
