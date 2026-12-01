@@ -321,3 +321,18 @@ Próxima fila — Onda 11: `InboxView.tsx` (1.289), `agentApp.ts` (1.289), `GitC
 Gate: `check:all` verde (626 arquivos / 5.017 testes; Rust 789; browser 6/6; boundaries 24/24).
 
 Próxima fila — Onda 12: `AgentMarkdown.tsx` (1.202), `NotesView.tsx` (1.169), `mcp.rs` (1.315), `discord_presence.rs` (1.290), `worktrees.rs` (1.221) e `fs/files.rs` (1.133). Depois: `UnifiedDiffView` (1.021), `InboxComments` (903) e `pty.rs` (1.051).
+
+### Onda 12
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `AgentMarkdown.tsx` | 1.202 | **334** + 9 módulos | `59f6835` |
+| `NotesView.tsx` | 1.169 | **238** + 7 módulos | `8c457bc` |
+| `mcp.rs` | 1.315 | **26** + 6 módulos | `accdcfc` |
+| `discord_presence.rs` | 1.290 | **41** + 7 módulos | `9b090f5` |
+| `worktrees.rs` | 1.221 | **35** + 7 módulos | `32399c4` |
+| `fs/files.rs` | 1.133 | **49** + 6 módulos | `351d973` |
+
+Gate: `check:all` verde (626 arquivos / 5.017 testes; Rust 789; browser 6/6; boundaries 24/24).
+
+Próxima fila — Onda 13: `pacmanArcade.ts` (1.152), `UnifiedDiffView.tsx` (1.021), `InboxComments.tsx` (903), `session.ts` (891), `pty.rs` (1.051) e `fs/git.rs` (990). Depois: `BtwSheet` (874), `InboxPrChecks` (871), `models.ts` (860), `opencodeProtocol` (858), `editorSearch` (858) e `checkpoint/turn.rs` (998).
