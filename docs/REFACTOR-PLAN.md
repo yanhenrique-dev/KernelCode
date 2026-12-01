@@ -336,3 +336,18 @@ Próxima fila — Onda 12: `AgentMarkdown.tsx` (1.202), `NotesView.tsx` (1.169),
 Gate: `check:all` verde (626 arquivos / 5.017 testes; Rust 789; browser 6/6; boundaries 24/24).
 
 Próxima fila — Onda 13: `pacmanArcade.ts` (1.152), `UnifiedDiffView.tsx` (1.021), `InboxComments.tsx` (903), `session.ts` (891), `pty.rs` (1.051) e `fs/git.rs` (990). Depois: `BtwSheet` (874), `InboxPrChecks` (871), `models.ts` (860), `opencodeProtocol` (858), `editorSearch` (858) e `checkpoint/turn.rs` (998).
+
+### Onda 13
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `pacmanArcade.ts` | 1.152 | **213** + 6 módulos | `bbd2213` |
+| `UnifiedDiffView.tsx` | 1.021 | **317** + 8 módulos | `2673d4e` |
+| `InboxComments.tsx` | 903 | **143** + 5 módulos | `aca6b5d` |
+| `session.ts` | 891 | **16** + 5 módulos | `cf219bb` |
+| `pty.rs` | 1.051 | **33** + 8 módulos | `ccd1f8e` |
+| `fs/git.rs` | 990 | **61** + 8 módulos | `73a6361` |
+
+Gate: `check:all` verde (626 arquivos / 5.017 testes; Rust 789; browser 6/6; boundaries 24/24).
+
+Próxima fila — Onda 14: `checkpoint/turn.rs` (998), `BtwSheet.tsx` (874), `InboxPrChecks.tsx` (871), `models.ts` (860), `opencodeProtocol.ts` (858) e `editorSearch.ts` (858). Depois: `OrchestrationPreview` (823), `catalog.ts` (829), `skills.rs` (969) e `remote_ssh.rs` (846).
