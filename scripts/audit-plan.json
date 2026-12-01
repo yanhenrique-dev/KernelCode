@@ -70,7 +70,8 @@
         "src/features/sessions/ui/AgentTranscript*",
         "src/features/sessions/ui/Composer*",
         "src/features/sessions/hooks/**",
-        "src/features/sessions/ui/AgentMarkdown*"
+        "src/features/sessions/ui/AgentMarkdown*",
+        "src/features/sessions/ui/Btw*"
       ]
     },
     {
