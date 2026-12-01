@@ -21,8 +21,8 @@ backlog) e o commit correspondente quando fechado.
 | R2-01 | P1 | confirmado | **corrigido** (`17db380`) | `pty/model.rs:112-130`, `pty/signals.rs:25-41` | Job em foreground que ignora HUP/TERM sobrevive ao quit; SIGKILL numa thread que morre com o app |
 | R2-02 | P2 | hipótese | hipótese | `pty/commands.rs:28-36`, `pty/spawn.rs:104` | Spawn/kill concorrente pode deixar shell antigo vivo e fd vazado |
 | R2-03 | P2 | confirmado | **corrigindo** | `harness/supervise.rs:130-152` | Linha de stdout sem limite de bytes pode esgotar a RAM |
-| R2-04 | P2 | confirmado | **corrigindo** | `fs_watch.rs:74-81`, `useFileTreeWatcher.ts:116-119` | `stop` de uma janela derruba o watcher compartilhado da outra |
-| R2-05 | P2 | hipótese | **corrigindo** | `fs_watch.rs:74-108`, `lib.rs:578-594` | Watcher/pump sobrevive ao fechamento da janela |
+| R2-04 | P2 | confirmado | **corrigido** (`5870e5b`) | `fs_watch.rs:74-81`, `useFileTreeWatcher.ts:116-119` | `stop` de uma janela derruba o watcher compartilhado da outra |
+| R2-05 | P2 | hipótese | **corrigido** (`5870e5b`) | `fs_watch.rs:74-108`, `lib.rs:578-594` | Watcher/pump sobrevive ao fechamento da janela |
 | R2-06 | P2 | confirmado | confirmado (cluster) | `fs_watch.rs:76-98` | Watcher não se re-arma após `rm -rf` e recriação do root |
 | R2-07 | P2 | hipótese | hipótese | `harness/http.rs:258-282`, `384-400` | Frames SSE antigos drenados no stream novo |
 | R2-08 | P2 | hipótese | hipótese | `opencodeLifecycle.ts:22,52-64` | Teardown não owner-scoped pode fechar o SSE recém-criado |
@@ -116,12 +116,13 @@ backlog) e o commit correspondente quando fechado.
 | R3-03 | pendente | — |
 | F2-01 | `6ca421b` | 333 testes files/artifacts, cargo html_frame 4, tsc test, clippy |
 | R1-01 | `3c9f2b9` | cargo test control 15, rustfmt, clippy |
+| R2-04, R2-05 | `5870e5b` | cargo test fs_watch 5, cargo test --lib 798, fmt, clippy |
 
 ## Fila P2 confirmada
 
-Ordem prevista depois dos P0/P1: cluster `fs_watch` (R2-04/05/06), linha
-limitada do harness (R2-03), descendentes do CLI (R2-11), escrita atômica de
-configurações (R1-06/R3-12), tombstone/revisão do `session_store`
-(R1-02/03/04), preview HTML (F2-06), `linkPreview` O(n²) (F2-07), atalhos por
-layout (F2-08), reset de tint e persistência de perfis (F2-02/03/04/05), MCP
-symlink (R3-08) e limites HTTP (R3-05).
+Ordem prevista depois dos P0/P1: linha limitada do harness (R2-03, em
+execução), re-arme do watcher após `rm -rf` (R2-06), descendentes do CLI
+(R2-11), escrita atômica de configurações (R1-06/R3-12), tombstone/revisão do
+`session_store` (R1-02/03/04), preview HTML (F2-06), `linkPreview` O(n²)
+(F2-07), atalhos por layout (F2-08), reset de tint e persistência de perfis
+(F2-02/03/04/05), MCP symlink (R3-08) e limites HTTP (R3-05).
