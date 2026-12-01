@@ -1,57 +1,19 @@
-import { Check, GitBranch, Plus, Search } from "../../../shared/ui/icons";
+import { Plus } from "../../../shared/ui/icons";
 import { useLocale } from "../../../shared/lib/locale";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from "react";
-import {
-  gitCheckout,
-  gitCommit,
-  gitCreateBranch,
-  gitStageAll,
-  gitStash,
-  isCheckoutBlockedByChanges,
-  notifyGitChanged,
-  type GitBranchInfo,
-} from "../../../platform/tauri/fs";
-import { useLockOverscroll } from "../../../shared/hooks/useLockOverscroll";
-import { SlidingMenuList } from "../../../shared/ui/SlidingMenuList";
-import { useProjectBranchesState } from "../hooks/useProjectBranches";
 import { CreateBranchDialog } from "./CreateBranchDialog";
 import { GitPickerTrigger } from "./GitPickerTrigger";
 import { Popover } from "../../../shared/ui/Popover";
 import { SwitchBranchDialog } from "./SwitchBranchDialog";
-
-type Props = {
-  cwd: string;
-  branch?: string;
-  enabled?: boolean;
-  worktree?: boolean;
-  initialOpen?: boolean;
-  onDismiss?: () => void;
-  onChange?: () => void;
-  onClose?: () => void;
-  onOpenChange?: (open: boolean) => void;
-  /** The composer box, so the menu opens above the whole input, not the chip. */
-  placementAnchor?: { current: HTMLElement | null };
-  popoverSide?: "top" | "bottom";
-};
-
-const MENU_WIDTH = 280;
-
-type CreateRow = { kind: "create"; name: string };
-type BranchRow = { kind: "branch"; branch: GitBranchInfo };
-type Row = CreateRow | BranchRow;
-
-type PendingSwitch =
-  | { kind: "create"; name: string }
-  | { kind: "checkout"; name: string; remote: string | null };
-
-const MENU_MIN_HEIGHT = 180;
-const MENU_MAX_HEIGHT = 280;
+import { gitCommit, gitStageAll, gitStash } from "./BranchPickerGit";
+import { useBranchPickerController } from "./BranchPickerController";
+import { BranchPickerList } from "./BranchPickerList";
+import {
+  MENU_MAX_HEIGHT,
+  MENU_MIN_HEIGHT,
+  MENU_WIDTH,
+  type Props,
+} from "./BranchPickerModel";
+import { BranchPickerSearch } from "./BranchPickerSearch";
 
 export function BranchPicker({
   cwd,
@@ -67,218 +29,45 @@ export function BranchPicker({
   popoverSide = "top",
 }: Props) {
   const { t } = useLocale();
-  const [open, setOpen] = useState(initialOpen);
-  const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [blocked, setBlocked] = useState<PendingSwitch | null>(null);
-  const [blockedError, setBlockedError] = useState<string | null>(null);
-  const [blockedBusy, setBlockedBusy] = useState<"stash" | "commit" | null>(
-    null,
-  );
-  const root = useRef<HTMLDivElement>(null);
-  const search = useRef<HTMLInputElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
-
-  const surfaceOpen = open || creating || blocked !== null;
-  useEffect(() => {
-    onOpenChange?.(surfaceOpen);
-  }, [surfaceOpen, onOpenChange]);
-  useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
-
-  const inProject = Boolean(cwd) && cwd !== "~";
-  const { branches: projectBranches, settled: branchesSettled } =
-    useProjectBranchesState(cwd, inProject);
-
-  const current = branch || projectBranches?.current || null;
-  const detached = !branch && !!projectBranches?.detached;
-
-  const dismiss = (restore: boolean) => {
-    setOpen(false);
-    setCreating(false);
-    setQuery("");
-    setError(null);
-    setBusy(false);
-    setBlocked(null);
-    setBlockedError(null);
-    setBlockedBusy(null);
-    onDismiss?.();
-    if (restore) onCloseRef.current?.();
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    setQuery("");
-    setError(null);
-    setActive(0);
-  }, [open]);
-
-  useEffect(() => {
-    // Popover measures itself off-screen behind `visibility: hidden` before
-    // placing it; focusing during that pass is a no-op in real browsers, so
-    // wait a frame for the popover to actually be visible.
-    if (!open) return;
-    const id = requestAnimationFrame(() => search.current?.focus());
-    return () => cancelAnimationFrame(id);
-  }, [open]);
-
-  useEffect(() => {
-    if (enabled) return;
-    setOpen(false);
-    setCreating(false);
-    setQuery("");
-    setError(null);
-    setBusy(false);
-    setBlocked(null);
-    setBlockedError(null);
-    setBlockedBusy(null);
-  }, [enabled]);
-
-  const createName = query.trim();
-  const createTaken = (projectBranches?.branches ?? []).some(
-    (entry) => !entry.remote && entry.name === createName,
-  );
-  const createRow: CreateRow | null = createTaken
-    ? null
-    : { kind: "create", name: createName };
-
-  const rows = useMemo((): BranchRow[] => {
-    const branches = projectBranches?.branches ?? [];
-    const name = query.trim();
-    const needle = name.toLowerCase();
-    const filtered = needle
-      ? branches.filter((entry) => {
-          const hay = entry.remote
-            ? `${entry.name} ${entry.remote}`
-            : entry.name;
-          return hay.toLowerCase().includes(needle);
-        })
-      : branches;
-    const selected = branch || projectBranches?.current;
-    return filtered.map((entry) => ({
-      kind: "branch" as const,
-      branch: {
-        ...entry,
-        current: entry.name === selected && !entry.remote,
-      },
-    }));
-  }, [branch, projectBranches, query]);
-
-  useEffect(() => {
-    setActive((i) => (rows.length === 0 ? 0 : Math.min(i, rows.length - 1)));
-  }, [rows.length]);
-
-  const applySwitch = (pending: PendingSwitch) =>
-    pending.kind === "create"
-      ? gitCreateBranch(cwd, pending.name)
-      : gitCheckout(cwd, pending.name, pending.remote);
-
-  const finishSwitch = () => {
-    notifyGitChanged();
-    onChangeRef.current?.();
-    dismiss(true);
-  };
-
-  const failMessage = (err: unknown) =>
-    err instanceof Error ? err.message : String(err);
-
-  const run = async (
-    pending: PendingSwitch,
-    source: "picker" | "dialog" = "picker",
-  ) => {
-    if (busy || blocked) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await applySwitch(pending);
-      finishSwitch();
-    } catch (err) {
-      const message = failMessage(err);
-      if (isCheckoutBlockedByChanges(message)) {
-        setOpen(false);
-        setCreating(false);
-        setQuery("");
-        setError(null);
-        setBusy(false);
-        setBlockedError(null);
-        setBlockedBusy(null);
-        setBlocked(pending);
-        return;
-      }
-      setError(message);
-      setBusy(false);
-      if (source === "picker") search.current?.focus();
-    }
-  };
-
-  const resolveBlocked = async (
-    kind: "stash" | "commit",
-    work: () => Promise<unknown>,
-  ) => {
-    if (!blocked || blockedBusy) return;
-    setBlockedBusy(kind);
-    setBlockedError(null);
-    try {
-      await work();
-      await applySwitch(blocked);
-      finishSwitch();
-    } catch (err) {
-      setBlockedError(failMessage(err));
-      setBlockedBusy(null);
-    }
-  };
-
-  const pick = (row: Row) => {
-    if (row.kind === "create") {
-      if (!row.name) {
-        setOpen(false);
-        setQuery("");
-        setError(null);
-        setCreating(true);
-        return;
-      }
-      void run({ kind: "create", name: row.name });
-      return;
-    }
-    if (row.branch.current) {
-      dismiss(true);
-      return;
-    }
-    void run({
-      kind: "checkout",
-      name: row.branch.name,
-      remote: row.branch.remote,
-    });
-  };
-
-  const onSearchKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      if (rows.length === 0) return;
-      setActive((i) => Math.min(rows.length - 1, i + 1));
-      return;
-    }
-    if (e.key === "ArrowUp") {
-      e.preventDefault();
-      if (rows.length === 0) return;
-      setActive((i) => Math.max(0, i - 1));
-      return;
-    }
-    if (e.key === "Enter") {
-      e.preventDefault();
-      const row = rows[active];
-      if (row) {
-        pick(row);
-        return;
-      }
-      if (createName && createRow) pick(createRow);
-    }
-  };
+  const {
+    open,
+    setOpen,
+    query,
+    setQuery,
+    active,
+    setActive,
+    busy,
+    error,
+    setError,
+    creating,
+    blocked,
+    blockedError,
+    blockedBusy,
+    root,
+    search,
+    current,
+    detached,
+    inProject,
+    branchesSettled,
+    createRow,
+    rows,
+    dismiss,
+    run,
+    resolveBlocked,
+    cancelCreating,
+    cancelBlocked,
+    pick,
+    onSearchKey,
+  } = useBranchPickerController({
+    cwd,
+    branch,
+    enabled,
+    initialOpen,
+    onDismiss,
+    onChange,
+    onClose,
+    onOpenChange,
+  });
 
   // Always keep the control mounted so the composer's toolbar does not resize
   // when a folder isn't a git repo. The loading skeleton, "No repo" label, and
@@ -342,12 +131,7 @@ export function BranchPicker({
               await gitCommit(cwd, message);
             });
           }}
-          onCancel={() => {
-            if (blockedBusy) return;
-            setBlocked(null);
-            setBlockedError(null);
-            onCloseRef.current?.();
-          }}
+          onCancel={cancelBlocked}
         />
       ) : null}
       {creating ? (
@@ -357,12 +141,7 @@ export function BranchPicker({
           onCreate={(name) => {
             void run({ kind: "create", name }, "dialog");
           }}
-          onCancel={() => {
-            if (busy) return;
-            setCreating(false);
-            setError(null);
-            onCloseRef.current?.();
-          }}
+          onCancel={cancelCreating}
         />
       ) : null}
       <Popover
@@ -379,29 +158,18 @@ export function BranchPicker({
         data-branch-picker
         className="flex flex-col overflow-hidden"
       >
-        <label className="flex shrink-0 items-center gap-2 border-b border-stroke px-3 py-2.5 text-content/50">
-          <Search className="size-3.5 shrink-0" strokeWidth={1.75} />
-          <input
-            ref={search}
-            type="text"
-            value={query}
-            placeholder={t("picker.branch.search_ph")}
-            aria-label={t("picker.branch.search_label")}
-            spellCheck={false}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            disabled={busy}
-            className="min-w-0 flex-1 bg-transparent font-sans text-[13px] text-content outline-none placeholder:text-content/40 disabled:opacity-60"
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActive(0);
-              setError(null);
-            }}
-            onKeyDown={onSearchKey}
-          />
-        </label>
-        <BranchList
+        <BranchPickerSearch
+          inputRef={search}
+          value={query}
+          busy={busy}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(0);
+            setError(null);
+          }}
+          onKeyDown={onSearchKey}
+        />
+        <BranchPickerList
           rows={rows}
           active={active}
           busy={busy}
@@ -439,92 +207,6 @@ export function BranchPicker({
           </div>
         ) : null}
       </Popover>
-    </div>
-  );
-}
-
-function BranchList({
-  rows,
-  active,
-  busy,
-  emptyLabel,
-  onActive,
-  onPick,
-}: {
-  rows: BranchRow[];
-  active: number;
-  busy: boolean;
-  emptyLabel: string;
-  onActive: (index: number) => void;
-  onPick: (row: BranchRow) => void;
-}) {
-  const { t } = useLocale();
-  const lockOverscroll = useLockOverscroll<HTMLDivElement>();
-  const activeRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: "nearest" });
-  }, [active]);
-
-  if (rows.length === 0) {
-    return (
-      <div className="min-h-0 flex-1 px-3 py-4 text-[12px] text-content/50">
-        {emptyLabel}
-      </div>
-    );
-  }
-
-  return (
-    <div
-      ref={lockOverscroll}
-      role="listbox"
-      aria-label={t("picker.branch.list")}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-none px-1.5 py-1.5"
-    >
-      <SlidingMenuList
-        activeKey={rows[active] ? String(active) : null}
-        onActive={(index) => onActive(index)}
-      >
-        {rows.map((row, index) => {
-          const highlighted = index === active;
-          const selected = row.branch.current;
-          return (
-            <button
-              key={`${row.branch.remote ?? "local"}:${row.branch.name}`}
-              ref={highlighted ? activeRef : undefined}
-              type="button"
-              role="option"
-              aria-selected={selected}
-              disabled={busy}
-              data-menu-row={busy ? undefined : index}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onPick(row)}
-              className={`relative z-10 flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] disabled:opacity-60 ${
-                selected ? "bg-selection text-content" : "text-content"
-              }`}
-            >
-              {selected ? (
-                <Check className="size-3.5 shrink-0" strokeWidth={1.75} />
-              ) : (
-                <GitBranch
-                  className="size-3.5 shrink-0 text-content/50"
-                  strokeWidth={1.75}
-                />
-              )}
-              <span
-                className={`min-w-0 flex-1 truncate ${selected ? "font-medium" : ""}`}
-              >
-                {row.branch.name}
-              </span>
-              {row.branch.remote ? (
-                <span className="shrink-0 rounded bg-content/6 px-1.5 py-0.5 text-[10px] text-content/40">
-                  {row.branch.remote}
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </SlidingMenuList>
     </div>
   );
 }
