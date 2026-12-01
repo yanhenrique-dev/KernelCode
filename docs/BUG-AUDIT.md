@@ -80,7 +80,7 @@ backlog) e o commit correspondente quando fechado.
 | R3-06 | P2 | hipótese | hipótese | `jira/issues.rs:59-87` | Paginação pode não terminar |
 | R3-07 | P2 | confirmado | **corrigido** (`9501511`) | `azure_devops/pull_requests.rs:38-46,97-126` | Diff de PR vazio com `truncated=false` |
 | R3-08 | P2 | confirmado | **corrigido** (`7da36b6`) | `mcp/config.rs:87-101`, `config_edit.rs:261-322` | Symlink `.opencode` grava config global fora do projeto |
-| R3-09 | P2 | confirmado | **corrigindo** | `fs/github/pulls.rs:74-82` | PR grande (406) falha sem fallback |
+| R3-09 | P2 | confirmado | **corrigido** (`3ab73b8`) | `fs/github/pulls.rs:74-82` | PR grande (406) falha sem fallback |
 | R3-10 | P3 | confirmado | backlog | `gitlab/merge_requests.rs:167-180` | Contagem de diff ignora linhas `++`/`--` dentro do hunk |
 | R3-11 | P3 | confirmado | backlog | `gitlab/commands.rs:29-37` e pares | Status “conectado” só pela presença do token |
 | R3-12 | P3 | confirmado | backlog | `gitlab/config.rs:46-53` e pares | Token escrito sem temp+rename; leitura concorrente vê vazio |
@@ -128,6 +128,7 @@ backlog) e o commit correspondente quando fechado.
 | F2-04 | `25a216a` | 104 testes chatBackground, 324 settings, eslint, boundaries |
 | R3-07 | `9501511` | cargo test azure_devops 32, fmt, clippy |
 | F2-02, F2-03, F2-05 | `bfd813c` | 196 testes settings, 200 ampliados, eslint, boundaries |
+| R3-09 | `3ab73b8` | cargo test github 47, fmt, clippy |
 | R3-05 | `b002a46` | cargo test work_item_http 8, cargo test 831, fmt, clippy |
 
 ## Fila P2 confirmada
