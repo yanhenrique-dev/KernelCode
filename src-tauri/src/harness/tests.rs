@@ -274,6 +274,145 @@ fn terminate_escalates_after_group_leader_exits() {
     }
 }
 
+/// Read the pid the fake CLI recorded. The CLI writes it before exiting, so
+/// by the time the wait thread has reaped the leader the file is complete.
+fn read_pid_file(path: &Path) -> u32 {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Ok(text) = std::fs::read_to_string(path) {
+            if let Ok(pid) = text.trim().parse() {
+                return pid;
+            }
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the fake CLI never recorded its descendant pid"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// SIGKILL the group when an assertion fails, so a red test never leaves the
+/// TERM-ignoring descendant running behind it.
+struct GroupCleanup(Option<u32>);
+
+impl GroupCleanup {
+    fn disarm(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for GroupCleanup {
+    fn drop(&mut self) {
+        if let Some(pid) = self.0 {
+            signal_tree(pid, TreeSignal::Kill);
+            wait_until_dead(&[pid], Instant::now() + Duration::from_millis(500));
+        }
+    }
+}
+
+/// A harness CLI can start an MCP server or a background shell that inherits
+/// its stdout. When the CLI exits, that descendant holds the pipe open, so the
+/// wait path has to reap the whole group before draining the output and
+/// announcing the exit — otherwise the reader keeps emitting after exit and
+/// the descendant outlives the session.
+#[test]
+fn natural_exit_reaps_the_group_before_announcing_exit() {
+    use std::os::unix::fs::PermissionsExt;
+
+    const LINE_MAX: usize = 1 << 20;
+
+    let dir = scratch_dir("harness-natural-exit");
+    let pidfile = dir.join("descendant.pid");
+    let cli = dir.join("opencode-natural-exit");
+    std::fs::write(
+        &cli,
+        r#"#!/bin/sh
+sh -c 'trap "" TERM; echo $$ > "$1"; sleep 30' sh "$1" &
+while [ ! -s "$1" ]; do sleep 0.01; done
+exit 0
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mut cmd = Command::new(&cli);
+    cmd.arg(&pidfile)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    isolate_child(&mut cmd);
+    let mut child = spawn_managed(&mut cmd).expect("spawn fake CLI");
+    let pid = child.id();
+    let stdin = child.stdin.take().expect("fake CLI stdin");
+    let stdout = child.stdout.take().expect("fake CLI stdout");
+
+    // The descendant inherits stdout, so this drain only completes after the
+    // group dies or the 500 ms wait expires.
+    let (stdout_tx, drained) = spawn_output_batcher(|_| {});
+    let marker = oversized_line_marker("stdout", LINE_MAX);
+    let reader = thread::spawn(move || {
+        pump_lines(BufReader::new(stdout), LINE_MAX, &marker, |line| {
+            stdout_tx.send(line).is_ok()
+        });
+    });
+
+    let host = HarnessHost::new();
+    host.lock_inner().children.insert(
+        "natural-exit".to_string(),
+        Arc::new(LiveChild {
+            cwd: dir.clone(),
+            stdin: Mutex::new(stdin),
+            pid,
+            identity: crate::resources::identity(pid),
+        }),
+    );
+
+    let mut cleanup = GroupCleanup(Some(pid));
+    let exited = Arc::new(Mutex::new(None));
+    let seen = exited.clone();
+    let pid_path = pidfile.clone();
+    finish_harness_exit(
+        &mut child,
+        pid,
+        &drained,
+        Some(&host),
+        "natural-exit",
+        move |event, exit| {
+            assert_eq!(event, EXIT_EVENT);
+            let descendant = read_pid_file(&pid_path);
+            assert!(
+                process_gone(descendant),
+                "descendant {descendant} survived the harness exit"
+            );
+            *seen.lock().unwrap() = Some(exit);
+        },
+    );
+
+    assert!(host.get("natural-exit").is_none());
+    let exit = exited
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("exit event published");
+    assert_eq!(exit.session_id, "natural-exit");
+    assert_eq!(exit.code, Some(0));
+    assert_eq!(exit.pid, pid);
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !reader.is_finished() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        reader.is_finished(),
+        "stdout reader stayed blocked after exit"
+    );
+    let _ = reader.join();
+
+    cleanup.disarm();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn live_group(script: &str) -> (Arc<LiveChild>, std::process::Child) {
     let mut child = Command::new("sh")
         .args(["-c", script])

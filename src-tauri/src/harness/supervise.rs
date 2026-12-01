@@ -1,7 +1,7 @@
 use super::{
     expand_home, is_resolved_harness_binary, mpsc, oversized_line_marker, prepare_child,
-    pump_lines, run_output_batcher, spawn_managed, terminate, thread, AppError, AppHandle,
-    AppResult, Arc, BufReader, Command, Emitter, HarnessExit, HarnessHost, HarnessLine,
+    pump_lines, run_output_batcher, spawn_managed, terminate, terminate_all, thread, AppError,
+    AppHandle, AppResult, Arc, BufReader, Command, Emitter, HarnessExit, HarnessHost, HarnessLine,
     HarnessLines, LiveChild, Manager, Mutex, State, Stdio, Write, EXIT_EVENT, OUTPUT_DRAIN_WAIT,
     SPAWN_CANCELLED, STDERR_EVENT, STDOUT_EVENT,
 };
@@ -35,6 +35,43 @@ where
     let (done_tx, done_rx) = mpsc::channel();
     thread::spawn(move || run_output_batcher(rx, done_tx, emit));
     (tx, done_rx)
+}
+
+/// Reap the leader, then every descendant it left in its process group,
+/// before publishing the exit. The wait thread owns the `Child`, so the leader
+/// is reaped here; the group id is still the pid because every harness child is
+/// isolated with `process_group(0)`.
+///
+/// A descendant such as an MCP server or a background shell inherits the
+/// harness stdout/stderr. Waiting for the drain or announcing the exit before
+/// killing the group would let that descendant hold the pipe open and keep
+/// emitting after the session was reported gone. `terminate_all` returns once
+/// the group is either gone or SIGKILLed, and is immediate when it is empty.
+pub(crate) fn finish_harness_exit(
+    child: &mut std::process::Child,
+    pid: u32,
+    stdout_drained: &mpsc::Receiver<()>,
+    host: Option<&HarnessHost>,
+    session_id: &str,
+    emit_exit: impl FnOnce(&'static str, HarnessExit),
+) {
+    let code = child.wait().ok().and_then(|status| status.code());
+    terminate_all(&[pid]);
+    // Deliver the final batched lines before the exit that follows them.
+    let _ = stdout_drained.recv_timeout(OUTPUT_DRAIN_WAIT);
+    if let Some(host) = host {
+        if host.remove_if_pid(session_id, pid).is_some() {
+            host.stop_sse(session_id);
+        }
+    }
+    emit_exit(
+        EXIT_EVENT,
+        HarnessExit {
+            session_id: session_id.to_string(),
+            code,
+            pid,
+        },
+    );
 }
 
 /// Off the main thread: fork/exec, and `apply_gui_env` can wait on the first
@@ -174,20 +211,16 @@ pub(crate) fn harness_spawn(
     let wait_id = session_id;
     let wait_pid = pid;
     thread::spawn(move || {
-        let code = child.wait().ok().and_then(|status| status.code());
-        // Deliver the final batched lines before the exit that follows them.
-        let _ = stdout_drained.recv_timeout(OUTPUT_DRAIN_WAIT);
-        if let Some(host) = wait_app.try_state::<HarnessHost>() {
-            if host.remove_if_pid(&wait_id, wait_pid).is_some() {
-                host.stop_sse(&wait_id);
-            }
-        }
-        let _ = wait_app.emit(
-            EXIT_EVENT,
-            HarnessExit {
-                session_id: wait_id,
-                code,
-                pid: wait_pid,
+        let host = wait_app.try_state::<HarnessHost>();
+        let emit_app = wait_app.clone();
+        finish_harness_exit(
+            &mut child,
+            wait_pid,
+            &stdout_drained,
+            host.as_deref(),
+            &wait_id,
+            move |event, exit| {
+                let _ = emit_app.emit(event, exit);
             },
         );
     });
