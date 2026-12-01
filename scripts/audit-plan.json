@@ -42,7 +42,9 @@
         "src/features/search/ui/**",
         "src/features/terminal/ui/**",
         "src/features/connections/ui/**",
-        "src/features/notifications/ui/**"
+        "src/features/notifications/ui/**",
+        "src/features/workspace/ui/**",
+        "src/features/monos/ui/**"
       ]
     },
     {
