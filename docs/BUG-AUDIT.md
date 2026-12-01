@@ -73,8 +73,8 @@ backlog) e o commit correspondente quando fechado.
 | ID | Sev. | Confiança | Status | Local | Defeito |
 | --- | --- | --- | --- | --- | --- |
 | R3-01 | **P0** | confirmado | **corrigido** (`185165e`) | `worktrees/model.rs:33-51` | `git status` honra `core.fsmonitor` do repo: comando arbitrário ao abrir worktrees |
-| R3-02 | P1 | confirmado | confirmado | `gitlab/remote.rs:21-27` | PAT do GitLab trafega em HTTP claro |
-| R3-03 | P1 | confirmado | **corrigindo** | `gitlab/remote.rs:128-133`, `azure_devops/remote.rs:160-165` | PATH relativo executa o `git` plantado no repositório |
+| R3-02 | P1 | confirmado | **corrigindo** | `gitlab/remote.rs:21-27` | PAT do GitLab trafega em HTTP claro |
+| R3-03 | P1 | confirmado | **corrigido** (`e068deb`) | `gitlab/remote.rs:128-133`, `azure_devops/remote.rs:160-165` | PATH relativo executa o `git` plantado no repositório |
 | R3-04 | P2 | hipótese | hipótese | `azure_devops/http.rs:60-103` | Config “conectada” com PAT inválido/anônimo; 203 vira JSON inválido |
 | R3-05 | P2 | confirmado | confirmado | `work_item_http.rs:73,84-114` | Corpo HTTP sem limite pode esgotar a RAM |
 | R3-06 | P2 | hipótese | hipótese | `jira/issues.rs:59-87` | Paginação pode não terminar |
@@ -117,6 +117,7 @@ backlog) e o commit correspondente quando fechado.
 | F2-01 | `6ca421b` | 333 testes files/artifacts, cargo html_frame 4, tsc test, clippy |
 | R1-01 | `3c9f2b9` | cargo test control 15, rustfmt, clippy |
 | R2-04, R2-05 | `5870e5b` | cargo test fs_watch 5, cargo test --lib 798, fmt, clippy |
+| R3-03 | `e068deb` | cargo test gitlab 13 + azure 27, cargo test 804, fmt, clippy |
 
 ## Fila P2 confirmada
 
