@@ -381,3 +381,18 @@ Próxima fila — Onda 15: `skills.rs` (969), `remote_ssh.rs` (846), `catalog.ts
 Gate: `check:all` verde (626 arquivos / 5.017 testes; Rust 789; browser 6/6; boundaries 24/24).
 
 Próxima fila — Onda 16: `mono_transcript.rs` (797), `workspaceSnapshot.ts` (757), `FilePreviewSearch.tsx` (711), `SidebarWorktreeSwitcher.tsx` (705), `SearchView.tsx` (701) e `TerminalGridBackground.tsx` (694).
+
+### Onda 16
+
+| Frente | Antes | Depois | Commit |
+| --- | ---: | ---: | --- |
+| `mono_transcript.rs` | 797 | **145** + 7 módulos | `17c47e4` |
+| `workspaceSnapshot.ts` | 757 | **17** + 7 módulos | `bb24315` |
+| `FilePreviewSearch.tsx` | 711 | **51** + 5 módulos | `454a8fd` |
+| `SidebarWorktreeSwitcher.tsx` | 705 | **128** + 5 módulos | `6df2e09` |
+| `SearchView.tsx` | 701 | **155** + 6 módulos | `4ba96f6` |
+| `TerminalGridBackground.tsx` | 694 | **234** + 4 módulos | `bf44c94` |
+
+Gate: `check:all` verde (627 arquivos / 5.021 testes; Rust 789; browser 6/6; boundaries 24/24).
+
+Próxima fila — Onda 17: `search.rs` (792), `window.rs` (742), `resources.rs` (739), `remote.rs` (725), `appearanceSettings.ts` (694) e `sessionFolders.ts` (681).
