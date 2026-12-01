@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { newDefaultSession, type Session } from "../../features/sessions/model/session";
 import type { SessionSummary } from "../../features/sessions/data/sessionStore";
 import { isPreparingHandoff } from "../../features/sessions/model/handoff";
@@ -50,8 +50,10 @@ export function useSessionOpenActions({
   setRecents,
   setSessions,
 }: Options) {
+  const openGeneration = useRef(0);
   const onOpenInboxSession = useCallback(
     (sessionId: string) => {
+      openGeneration.current += 1;
       onLeaveInbox();
       const cwd =
         sessionsRef.current.find((session) => session.id === sessionId)?.cwd ??
@@ -112,7 +114,9 @@ export function useSessionOpenActions({
 
   const onOpenAutomationSession = useCallback(
     async (sessionId: string) => {
+      const generation = ++openGeneration.current;
       const session = await ensureOpenSession(sessionId);
+      if (openGeneration.current !== generation) return;
       if (!session) throw new Error(trNow("session.unavailable.generic"));
       closeAllViews();
       closeFilePicker();
@@ -127,6 +131,7 @@ export function useSessionOpenActions({
 
   const onOpenArchivedSession = useCallback(
     (sessionId: string) => {
+      openGeneration.current += 1;
       setSettingsOpen(false);
       void onSelectHistorySession(sessionId);
     },

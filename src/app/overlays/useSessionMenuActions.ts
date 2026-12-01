@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useRef,
   type Dispatch,
   type RefObject,
   type SetStateAction,
@@ -94,11 +95,14 @@ export function useSessionMenuActions({
   setComposerFocused,
 }: Options) {
   const cancel = workspaceNavigation.cancel;
+  const selectionGeneration = useRef(0);
   const onSelectHistorySession = useCallback(
     async (sessionId: string) => {
       cancel();
+      const generation = ++selectionGeneration.current;
+      const isCurrent = () => selectionGeneration.current === generation;
       let session = await ensureOpenSession(sessionId);
-      if (!session || session.inboxAsk) return;
+      if (!isCurrent() || !session || session.inboxAsk) return;
       const mono = monoForSession(session.id);
       if (mono) {
         await onOpenMono(mono.id);
@@ -108,9 +112,9 @@ export function useSessionMenuActions({
         session.orchestrationLeadId ??
         orchestrator.forSession(sessionId)?.leadId;
       if (parentId && parentId !== sessionId) {
-        setInspectedWorkerId(sessionId);
         session = await ensureOpenSession(parentId);
-        if (!session) return;
+        if (!isCurrent() || !session) return;
+        setInspectedWorkerId(sessionId);
       }
       setSearchViewOpen(false);
       setSettingsOpen(false);
