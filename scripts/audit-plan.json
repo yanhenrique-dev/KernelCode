@@ -40,7 +40,9 @@
         "src/features/notes/ui/**",
         "src/features/orchestration/ui/**",
         "src/features/search/ui/**",
-        "src/features/terminal/ui/**"
+        "src/features/terminal/ui/**",
+        "src/features/connections/ui/**",
+        "src/features/notifications/ui/**"
       ]
     },
     {
