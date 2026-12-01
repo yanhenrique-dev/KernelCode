@@ -2,7 +2,7 @@ import type {
   ChatBackgroundScope,
   NewThreadBackgroundEffect,
 } from "../appearance";
-import { readString, writeString } from "../storage";
+import { readString, writeStringStrict } from "../storage";
 
 export const CHAT_BACKGROUND_CONFIG_KEY = "kernelcode.chatBackgroundConfig";
 export const CHAT_BACKGROUND_CONFIG_VERSION = 1;
@@ -338,7 +338,11 @@ export function writeChatBackgroundConfig(
   if (stored.status === "future") return false;
   const normalized = normalizeChatBackgroundConfig(config);
   if (!normalized) return false;
-  writeString(CHAT_BACKGROUND_CONFIG_KEY, JSON.stringify(normalized));
+  try {
+    writeStringStrict(CHAT_BACKGROUND_CONFIG_KEY, JSON.stringify(normalized));
+  } catch {
+    return false;
+  }
   return true;
 }
 
@@ -363,12 +367,13 @@ export function mergeChatBackgroundConfig(
     if (before === undefined && after === undefined) continue;
     (next as Record<string, unknown>)[key] = { ...before, ...after };
   }
-  if (base?.adjust?.tint !== undefined || patch.adjust?.tint !== undefined) {
-    next.adjust = {
-      ...base?.adjust,
-      ...patch.adjust,
-      tint: patch.adjust?.tint ?? base?.adjust?.tint,
-    };
+  // An absent `tint` keeps the stored one; a present `undefined` means the
+  // caller reset it and the base value must not come back.
+  if (patch.adjust && "tint" in patch.adjust) {
+    const merged = { ...next.adjust };
+    if (patch.adjust.tint === undefined) delete merged.tint;
+    else merged.tint = patch.adjust.tint;
+    next.adjust = Object.keys(merged).length ? merged : undefined;
   }
   return next;
 }

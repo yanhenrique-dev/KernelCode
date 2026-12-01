@@ -60,6 +60,20 @@ export function writeString(key: string, value: string): void {
   writeRaw(key, value);
 }
 
+/**
+ * Writes text and lets a storage failure reach the caller. The failure is
+ * still reported to `subscribeStorageFailures`, so the existing settings
+ * banner keeps explaining why a preference was not kept.
+ */
+export function writeStringStrict(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch (error) {
+    reportFailure(key, error);
+    throw error;
+  }
+}
+
 export function removeString(key: string): void {
   removeRaw(key);
 }
@@ -104,7 +118,16 @@ export function writeJson(key: string, value: unknown): void {
  * instead of disappearing.
  */
 export function writeJsonStrict(key: string, value: unknown): void {
-  localStorage.setItem(key, JSON.stringify(value));
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(value);
+  } catch (error) {
+    // `JSON.stringify` can throw on cycles, BigInt or a throwing `toJSON`;
+    // report it like a storage failure and still let the caller decide.
+    reportFailure(key, error);
+    throw error;
+  }
+  writeStringStrict(key, serialized);
 }
 
 export function removeValueStrict(key: string): void {

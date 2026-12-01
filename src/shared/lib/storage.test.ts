@@ -12,6 +12,7 @@ import {
   writeJsonStrict,
   writeNumber,
   writeString,
+  writeStringStrict,
   subscribeStorageFailures,
 } from "./storage";
 
@@ -65,6 +66,8 @@ describe("json", () => {
   it("lets strict writes and removals reach the caller", () => {
     writeJsonStrict(KEY, { saved: true });
     expect(readJson(KEY, null)).toEqual({ saved: true });
+    writeStringStrict(KEY, "raw");
+    expect(readString(KEY)).toBe("raw");
     removeValueStrict(KEY);
     expect(readString(KEY)).toBeNull();
   });
@@ -125,6 +128,7 @@ describe("storage unavailable", () => {
       throw new Error("quota exceeded");
     });
     expect(() => writeJsonStrict(KEY, {})).toThrow("quota exceeded");
+    expect(() => writeStringStrict(KEY, "value")).toThrow("quota exceeded");
 
     vi.spyOn(localStorage, "removeItem").mockImplementation(() => {
       throw new Error("private mode");
@@ -146,6 +150,19 @@ describe("write failures", () => {
     unsubscribe();
     writeString(KEY, "value");
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a strict write before letting the error through", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeStorageFailures(listener);
+    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+
+    expect(() => writeStringStrict(KEY, "value")).toThrow("quota");
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener.mock.calls[0][0]).toBe(KEY);
+    unsubscribe();
   });
 
   it("reports a value that cannot be serialized instead of throwing", () => {

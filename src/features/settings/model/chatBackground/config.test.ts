@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { subscribeStorageFailures } from "../storage";
 import {
   CHAT_BACKGROUND_CONFIG_KEY,
   isFutureChatBackgroundConfig,
@@ -11,7 +12,10 @@ import {
   writeChatBackgroundConfig,
 } from "./config";
 
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
 
 describe("chat background config v1", () => {
   it("distinguishes missing, invalid, future and valid documents", () => {
@@ -107,6 +111,31 @@ describe("chat background config v1", () => {
     expect(merged.adjust).toEqual({ blur: 4, brightness: 1.2, contrast: 1.1 });
   });
 
+  it("removes a tint that the patch explicitly reset", () => {
+    const base = {
+      v: 1 as const,
+      adjust: { blur: 4, tint: { color: "#112233", amount: 0.5 } },
+    };
+    const reset = mergeChatBackgroundConfig(base, {
+      v: 1,
+      adjust: { tint: undefined },
+    });
+    expect(reset.adjust).not.toHaveProperty("tint");
+    expect(reset.adjust?.blur).toBe(4);
+  });
+
+  it("keeps the stored tint when the patch does not mention it", () => {
+    const base = {
+      v: 1 as const,
+      adjust: { tint: { color: "#112233", amount: 0.5 } },
+    };
+    const merged = mergeChatBackgroundConfig(base, {
+      v: 1,
+      adjust: { grain: 0.2 },
+    });
+    expect(merged.adjust?.tint).toEqual({ color: "#112233", amount: 0.5 });
+  });
+
   it("never overwrites a configuration from a newer version", () => {
     localStorage.setItem(CHAT_BACKGROUND_CONFIG_KEY, '{"v":3,"future":true}');
     expect(isFutureChatBackgroundConfig({ v: 3 })).toBe(true);
@@ -123,5 +152,30 @@ describe("chat background config v1", () => {
       status: "ok",
       config: { v: 1, zoom: 4 },
     });
+  });
+
+  it("returns false and keeps the old document when the write fails", () => {
+    localStorage.setItem(
+      CHAT_BACKGROUND_CONFIG_KEY,
+      JSON.stringify({ v: 1, fade: 0.5 }),
+    );
+    const listener = vi.fn();
+    const unsubscribe = subscribeStorageFailures(listener);
+    const originalSetItem = localStorage.setItem.bind(localStorage);
+    vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (key === CHAT_BACKGROUND_CONFIG_KEY) throw new Error("quota exceeded");
+      originalSetItem(key, value);
+    });
+
+    expect(writeChatBackgroundConfig({ v: 1, fade: 0.2 })).toBe(false);
+    expect(listener).toHaveBeenCalledWith(
+      CHAT_BACKGROUND_CONFIG_KEY,
+      expect.any(Error),
+    );
+    expect(readChatBackgroundConfig()).toEqual({
+      status: "ok",
+      config: { v: 1, fade: 0.5 },
+    });
+    unsubscribe();
   });
 });

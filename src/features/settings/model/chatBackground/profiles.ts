@@ -1,6 +1,6 @@
 import { invoke } from "../../../../platform/tauri/invoke";
 import { readBinaryFile } from "../../../../platform/tauri/fs";
-import { readJson, writeJson } from "../storage";
+import { readJson, writeJsonStrict } from "../storage";
 import {
   normalizeChatBackgroundConfig,
   type ChatBackgroundConfig,
@@ -166,15 +166,22 @@ export function loadProfileStore(): BackgroundProfileStore {
   };
 }
 
-/** Returns false when a newer version owns the key, so it is not downgraded. */
+/**
+ * Returns false when a newer version owns the key, so it is not downgraded,
+ * or when the write failed.
+ */
 export function saveProfileStore(store: BackgroundProfileStore): boolean {
   const version = storedVersion();
   if (version !== null && version > PROFILES_VERSION) return false;
-  writeJson(PROFILES_KEY, {
-    v: PROFILES_VERSION,
-    profiles: store.profiles,
-    schedule: store.schedule,
-  });
+  try {
+    writeJsonStrict(PROFILES_KEY, {
+      v: PROFILES_VERSION,
+      profiles: store.profiles,
+      schedule: store.schedule,
+    });
+  } catch {
+    return false;
+  }
   return true;
 }
 
@@ -193,10 +200,14 @@ export function addProfile(
     config: cloneConfig(normalized),
     createdAt: Date.now(),
   };
-  saveProfileStore({
-    ...store,
-    profiles: [profile, ...store.profiles],
-  });
+  if (
+    !saveProfileStore({
+      ...store,
+      profiles: [profile, ...store.profiles],
+    })
+  ) {
+    return null;
+  }
   return profile;
 }
 
@@ -246,10 +257,14 @@ export function duplicateProfile(
     config: cloneConfig(source.config),
     createdAt: Date.now(),
   };
-  saveProfileStore({
-    ...store,
-    profiles: [copy, ...store.profiles],
-  });
+  if (
+    !saveProfileStore({
+      ...store,
+      profiles: [copy, ...store.profiles],
+    })
+  ) {
+    return null;
+  }
   return copy;
 }
 
@@ -276,14 +291,13 @@ export function deleteProfile(id: string): boolean {
 
 export function saveProfileSchedule(
   schedule: BackgroundProfileSchedule,
-): BackgroundProfileSchedule {
+): BackgroundProfileSchedule | null {
   const store = loadProfileStore();
   const next = normalizeSchedule(
     schedule,
     new Set(store.profiles.map((profile) => profile.id)),
   );
-  saveProfileStore({ ...store, schedule: next });
-  return next;
+  return saveProfileStore({ ...store, schedule: next }) ? next : null;
 }
 
 /** "07:30" becomes 450; anything else becomes null. */

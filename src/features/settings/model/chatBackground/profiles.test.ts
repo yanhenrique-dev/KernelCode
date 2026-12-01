@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { invoke, readBinaryFile } = vi.hoisted(() => ({
   invoke: vi.fn<(command: string, args?: unknown, options?: unknown) => Promise<unknown>>(),
@@ -40,6 +40,19 @@ beforeEach(() => {
   invoke.mockReset();
   readBinaryFile.mockReset();
 });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+function failProfileWrites() {
+  const originalSetItem = localStorage.setItem.bind(localStorage);
+  vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+    if (key === PROFILES_KEY) throw new Error("quota exceeded");
+    originalSetItem(key, value);
+  });
+}
 
 function config(path?: string) {
   return {
@@ -137,6 +150,39 @@ describe("profile store", () => {
     expect(loadProfileStore().profiles).toEqual([]);
     expect(saveProfileStore({ profiles: [], schedule: PROFILE_SCHEDULE_DEFAULT })).toBe(false);
     expect(JSON.parse(localStorage.getItem(PROFILES_KEY) ?? "").v).toBe(2);
+  });
+
+  it("does not report a new profile when the write fails", () => {
+    failProfileWrites();
+    expect(addProfile("A", config())).toBeNull();
+    expect(loadProfileStore().profiles).toEqual([]);
+  });
+
+  it("does not report a duplicate when the write fails", () => {
+    const profile = addProfile("A", config()) as BackgroundProfile;
+    failProfileWrites();
+    expect(duplicateProfile(profile.id, "B")).toBeNull();
+    expect(loadProfileStore().profiles).toHaveLength(1);
+  });
+
+  it("does not report a rename when the write fails", () => {
+    const profile = addProfile("A", config()) as BackgroundProfile;
+    failProfileWrites();
+    expect(renameProfile(profile.id, "B")).toBe(false);
+    expect(loadProfileStore().profiles[0]?.name).toBe("A");
+  });
+
+  it("does not report a schedule when the write fails", () => {
+    const profile = addProfile("A", config()) as BackgroundProfile;
+    failProfileWrites();
+    expect(
+      saveProfileSchedule({
+        ...PROFILE_SCHEDULE_DEFAULT,
+        mode: "theme",
+        lightId: profile.id,
+      }),
+    ).toBeNull();
+    expect(loadProfileStore().schedule).toEqual(PROFILE_SCHEDULE_DEFAULT);
   });
 
   it("drops duplicate ids and caps the count", () => {

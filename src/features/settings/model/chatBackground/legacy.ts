@@ -120,14 +120,17 @@ export function replaceGlobalChatBackground(
   return normalized;
 }
 
-/** Merges a change into the canonical document. */
+/**
+ * Merges a change into the canonical document. Returns `null` when the
+ * document could not be written, so the caller does not treat a dropped
+ * preference as saved.
+ */
 export function saveGlobalChatBackground(
   patch: ChatBackgroundConfig,
-): ChatBackgroundConfig {
+): ChatBackgroundConfig | null {
   const next = mergeChatBackgroundConfig(
     loadGlobalChatBackground().config,
     patch,
   );
-  writeChatBackgroundConfig(next);
-  return next;
+  return writeChatBackgroundConfig(next) ? next : null;
 }

@@ -207,10 +207,14 @@ export function ProfilesTab({
     (patch: Partial<BackgroundProfileSchedule>) => {
       setError(null);
       const next = saveProfileSchedule({ ...store.schedule, ...patch });
+      if (!next) {
+        setError(t("settings.common.storage_failed"));
+        return;
+      }
       setStore({ ...store, schedule: next });
       if (syncScheduledChatBackground(true)) onApplied();
     },
-    [onApplied, store],
+    [onApplied, store, t],
   );
 
   const mode = store.schedule.mode;

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toBackgroundAdjust } from "./adjust";
 import { CHAT_BACKGROUND_CONFIG_KEY } from "./config";
 import {
   loadGlobalChatBackground,
@@ -149,10 +150,61 @@ describe("chat background document", () => {
       v: 1,
       opacity: { empty: 0.5 },
     });
-    expect(next.opacity).toEqual({ empty: 0.5, session: 0.6 });
+    expect(next?.opacity).toEqual({ empty: 0.5, session: 0.6 });
     expect(
       JSON.parse(localStorage.getItem(CHAT_BACKGROUND_CONFIG_KEY) ?? ""),
     ).toMatchObject({ opacity: { empty: 0.5, session: 0.6 } });
+  });
+
+  it("drops a tint reset from the stored document", () => {
+    saveGlobalChatBackground({
+      v: 1,
+      adjust: { tint: { color: "#112233", amount: 0.5 } },
+    });
+    const next = saveGlobalChatBackground({
+      v: 1,
+      adjust: toBackgroundAdjust({
+        blur: 0,
+        brightness: 1,
+        contrast: 1,
+        saturation: 1,
+        tint: { color: "#112233", amount: 0 },
+        vignette: 0,
+        grain: 0,
+      }),
+    });
+    expect(next?.adjust).not.toHaveProperty("tint");
+    expect(
+      JSON.parse(localStorage.getItem(CHAT_BACKGROUND_CONFIG_KEY) ?? "").adjust,
+    ).not.toHaveProperty("tint");
+  });
+
+  it("returns null when the merged document cannot be written", () => {
+    saveGlobalChatBackground({ v: 1, fade: 0.5 });
+    const originalSetItem = localStorage.setItem.bind(localStorage);
+    vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (key === CHAT_BACKGROUND_CONFIG_KEY) throw new Error("quota exceeded");
+      originalSetItem(key, value);
+    });
+
+    expect(saveGlobalChatBackground({ v: 1, fade: 0.2 })).toBeNull();
+    expect(
+      JSON.parse(localStorage.getItem(CHAT_BACKGROUND_CONFIG_KEY) ?? "").fade,
+    ).toBe(0.5);
+  });
+
+  it("returns null when a replacement cannot be written", () => {
+    saveGlobalChatBackground({ v: 1, fade: 0.5 });
+    const originalSetItem = localStorage.setItem.bind(localStorage);
+    vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (key === CHAT_BACKGROUND_CONFIG_KEY) throw new Error("quota exceeded");
+      originalSetItem(key, value);
+    });
+
+    expect(replaceGlobalChatBackground({ v: 1, fade: 0.2 })).toBeNull();
+    expect(
+      JSON.parse(localStorage.getItem(CHAT_BACKGROUND_CONFIG_KEY) ?? "").fade,
+    ).toBe(0.5);
   });
 
   it("replaces the whole document without inheriting missing fields", () => {
