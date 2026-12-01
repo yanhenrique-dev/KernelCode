@@ -98,7 +98,7 @@ backlog) e o commit correspondente quando fechado.
 | F2-05 | P2 | confirmado | confirmado | `chatBackground/config.ts:334-343` | Falha de `localStorage` é ignorada; config some no restart |
 | F2-06 | P2 | confirmado | confirmado | `HtmlFilePreview.tsx:55-80` | Preview HTML re-prepara a cada tecla mesmo invisível |
 | F2-07 | P2 | confirmado | **corrigido** (`64bd9b4`) | `sessions/data/linkPreview.ts:31-35,116-137` | `trimUrlPunctuation` é O(n²) e congela o render |
-| F2-08 | P2 | confirmado | **corrigindo** | `workspace/model/tabKeys.ts:64-124` | `Ctrl+1…8` falha em layouts que exigem Shift (AZERTY) |
+| F2-08 | P2 | confirmado | **corrigido** (`18c2602`) | `workspace/model/tabKeys.ts:64-124` | `Ctrl+1…8` falha em layouts que exigem Shift (AZERTY) |
 | F2-09 | P3 | confirmado | backlog | `monos/model/monoRotation.ts:169-231` | Rotação com `earlier` corrompido lança `TypeError` |
 | F2-10 | P3 | confirmado | backlog | `settings/model/keybindings.ts:309-351` | Default antigo de comando rebindado gera conflito fantasma |
 
@@ -121,6 +121,7 @@ backlog) e o commit correspondente quando fechado.
 | F2-07 | `64bd9b4` | 17 testes focados, sessions/ui 612, eslint, boundaries |
 | R1-08 | `cbc9d56` | cargo test session_store 80 + files 48, fmt, clippy |
 | R2-11 | `d93abef` | cargo test harness 78, fmt, clippy |
+| F2-08 | `18c2602` | 44 testes focados, 443 model, eslint, boundaries |
 
 ## Fila P2 confirmada
 
