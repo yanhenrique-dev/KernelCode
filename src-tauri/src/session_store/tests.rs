@@ -462,6 +462,92 @@ fn stale_window_cannot_replace_a_newer_transcript() {
 }
 
 #[test]
+fn metadata_only_save_advances_updated_at() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let conn = store.conn.lock().unwrap();
+    let first = upsert_session(&conn, &sample("s1", "/tmp/a", "First")).unwrap();
+    thread::sleep(Duration::from_millis(5));
+
+    // Same transcript and queue, only the title changed.
+    let renamed = upsert_session(&conn, &sample("s1", "/tmp/a", "Renamed")).unwrap();
+    assert!(
+        renamed.updated_at > first.updated_at,
+        "a metadata-only save must advance updated_at"
+    );
+    assert_eq!(renamed.title, "Renamed");
+}
+
+#[test]
+fn stale_metadata_save_cannot_revert_a_rename() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let conn = store.conn.lock().unwrap();
+    let first = upsert_session(&conn, &sample("s1", "/tmp/a", "First")).unwrap();
+    thread::sleep(Duration::from_millis(5));
+
+    // Window B only renames the session; blocks and queue stay identical.
+    let renamed = upsert_session(&conn, &sample("s1", "/tmp/a", "Renamed in B")).unwrap();
+
+    // Window A still holds the revision it loaded and saves its old title.
+    let mut stale = sample("s1", "/tmp/a", "Stale A");
+    stale.expected_updated_at = Some(first.updated_at);
+    let error = upsert_session(&conn, &stale).unwrap_err();
+    assert!(
+        error.to_string().contains("changed in another window"),
+        "unexpected error: {error}"
+    );
+
+    let stored = get_session(&conn, "s1").unwrap().unwrap();
+    assert_eq!(stored.title, "Renamed in B");
+    assert_eq!(stored.updated_at, renamed.updated_at);
+}
+
+#[test]
+fn save_with_the_current_expected_revision_succeeds() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let conn = store.conn.lock().unwrap();
+    let first = upsert_session(&conn, &sample("s1", "/tmp/a", "First")).unwrap();
+    thread::sleep(Duration::from_millis(5));
+
+    let mut current = sample("s1", "/tmp/a", "Current");
+    current.expected_updated_at = Some(first.updated_at);
+    let saved = upsert_session(&conn, &current).unwrap();
+    assert_eq!(saved.title, "Current");
+    assert!(saved.updated_at > first.updated_at);
+}
+
+#[test]
+fn deleted_session_cannot_be_resurrected_by_a_stale_save() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let conn = store.conn.lock().unwrap();
+    let first = upsert_session(&conn, &sample("s1", "/tmp/a", "First")).unwrap();
+    delete_session(&conn, "s1").unwrap();
+
+    // A late autosave from another window still carries the deleted revision.
+    let mut late = sample("s1", "/tmp/a", "Late save");
+    late.expected_updated_at = Some(first.updated_at);
+    let error = upsert_session(&conn, &late).unwrap_err();
+    assert!(
+        error.to_string().contains("deleted in another window"),
+        "unexpected error: {error}"
+    );
+    assert!(get_session(&conn, "s1").unwrap().is_none());
+
+    // A genuinely new session has no expected revision and still inserts.
+    let created = upsert_session(&conn, &sample("s2", "/tmp/a", "New")).unwrap();
+    assert_eq!(created.id, "s2");
+    assert!(get_session(&conn, "s2").unwrap().is_some());
+}
+
+#[test]
+fn new_session_still_inserts_without_an_expected_revision() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let conn = store.conn.lock().unwrap();
+    let created = upsert_session(&conn, &sample("fresh", "/tmp/a", "Fresh")).unwrap();
+    assert_eq!(created.created_at, created.updated_at);
+    assert_eq!(get_session(&conn, "fresh").unwrap().unwrap().title, "Fresh");
+}
+
+#[test]
 fn saving_a_loaded_transcript_keeps_its_omitted_tool_output() {
     let store = SessionStore::open_in_memory().unwrap();
     let conn = store.conn.lock().unwrap();
@@ -693,7 +779,34 @@ fn migration_v3_adds_context_columns() {
 }
 
 #[test]
-fn upsert_same_blocks_keeps_updated_at() {
+fn identical_save_keeps_updated_at() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let conn = store.conn.lock().unwrap();
+    let first = upsert_session(&conn, &sample("s1", "/tmp/a", "First")).unwrap();
+    thread::sleep(Duration::from_millis(5));
+    let second = upsert_session(&conn, &sample("s1", "/tmp/a", "First")).unwrap();
+    assert_eq!(second.updated_at, first.updated_at);
+}
+
+#[test]
+fn empty_transcript_save_preserves_the_stored_draft_revision() {
+    let store = SessionStore::open_in_memory().unwrap();
+    let conn = store.conn.lock().unwrap();
+    let mut session = sample("s1", "/tmp/a", "Draft");
+    session.blocks = json!([]);
+    let first = upsert_session(&conn, &session).unwrap();
+    // The Mono path saves this empty header first and derives `is_draft` from
+    // `mono_blocks` afterwards. That derived flag must not look like a change
+    // on the next identical save.
+    conn.execute("UPDATE sessions SET is_draft = 1 WHERE id = 's1'", [])
+        .unwrap();
+    thread::sleep(Duration::from_millis(5));
+    let second = upsert_session(&conn, &session).unwrap();
+    assert_eq!(second.updated_at, first.updated_at);
+}
+
+#[test]
+fn model_change_with_same_blocks_advances_updated_at() {
     let store = SessionStore::open_in_memory().unwrap();
     let conn = store.conn.lock().unwrap();
     let first = upsert_session(&conn, &sample("s1", "/tmp/a", "First")).unwrap();
@@ -701,8 +814,12 @@ fn upsert_same_blocks_keeps_updated_at() {
     let mut next = sample("s1", "/tmp/a", "First");
     next.model = "gpt-5.4".into();
     let second = upsert_session(&conn, &next).unwrap();
-    assert_eq!(second.updated_at, first.updated_at);
+    assert!(second.updated_at > first.updated_at);
     assert_eq!(second.model, "gpt-5.4");
+    assert_eq!(
+        second.updated_at,
+        get_session(&conn, "s1").unwrap().unwrap().updated_at
+    );
 }
 
 #[test]

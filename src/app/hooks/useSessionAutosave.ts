@@ -84,7 +84,7 @@ export function useSessionAutosave({
       })
       .catch((error: unknown) => {
         const detail = error instanceof Error ? error.message : String(error);
-        if (!/changed in another window/i.test(detail)) {
+        if (!/(?:changed|deleted) in another window/i.test(detail)) {
           // Not a conflict: the write itself failed (disk full, permissions,
           // a payload the store refused). The transcript on disk is now behind
           // the one in memory, so say it once instead of retrying in silence.
