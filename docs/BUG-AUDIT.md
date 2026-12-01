@@ -76,7 +76,7 @@ backlog) e o commit correspondente quando fechado.
 | R3-02 | P1 | confirmado | **corrigido** (`dda1b46`) | `gitlab/remote.rs:21-27` | PAT do GitLab trafega em HTTP claro |
 | R3-03 | P1 | confirmado | **corrigido** (`e068deb`) | `gitlab/remote.rs:128-133`, `azure_devops/remote.rs:160-165` | PATH relativo executa o `git` plantado no repositório |
 | R3-04 | P2 | hipótese | hipótese | `azure_devops/http.rs:60-103` | Config “conectada” com PAT inválido/anônimo; 203 vira JSON inválido |
-| R3-05 | P2 | confirmado | confirmado | `work_item_http.rs:73,84-114` | Corpo HTTP sem limite pode esgotar a RAM |
+| R3-05 | P2 | confirmado | **corrigindo** | `work_item_http.rs:73,84-114` | Corpo HTTP sem limite pode esgotar a RAM |
 | R3-06 | P2 | hipótese | hipótese | `jira/issues.rs:59-87` | Paginação pode não terminar |
 | R3-07 | P2 | confirmado | confirmado | `azure_devops/pull_requests.rs:38-46,97-126` | Diff de PR vazio com `truncated=false` |
 | R3-08 | P2 | confirmado | confirmado | `mcp/config.rs:87-101`, `config_edit.rs:261-322` | Symlink `.opencode` grava config global fora do projeto |
@@ -97,8 +97,8 @@ backlog) e o commit correspondente quando fechado.
 | F2-04 | P2 | confirmado | confirmado | `chatBackground/legacy.ts:15-41` | Migração apaga chaves antigas sem converter imagem/efeito |
 | F2-05 | P2 | confirmado | confirmado | `chatBackground/config.ts:334-343` | Falha de `localStorage` é ignorada; config some no restart |
 | F2-06 | P2 | confirmado | confirmado | `HtmlFilePreview.tsx:55-80` | Preview HTML re-prepara a cada tecla mesmo invisível |
-| F2-07 | P2 | confirmado | **corrigindo** | `sessions/data/linkPreview.ts:31-35,116-137` | `trimUrlPunctuation` é O(n²) e congela o render |
-| F2-08 | P2 | confirmado | confirmado | `workspace/model/tabKeys.ts:64-124` | `Ctrl+1…8` falha em layouts que exigem Shift (AZERTY) |
+| F2-07 | P2 | confirmado | **corrigido** (`64bd9b4`) | `sessions/data/linkPreview.ts:31-35,116-137` | `trimUrlPunctuation` é O(n²) e congela o render |
+| F2-08 | P2 | confirmado | **corrigindo** | `workspace/model/tabKeys.ts:64-124` | `Ctrl+1…8` falha em layouts que exigem Shift (AZERTY) |
 | F2-09 | P3 | confirmado | backlog | `monos/model/monoRotation.ts:169-231` | Rotação com `earlier` corrompido lança `TypeError` |
 | F2-10 | P3 | confirmado | backlog | `settings/model/keybindings.ts:309-351` | Default antigo de comando rebindado gera conflito fantasma |
 
@@ -120,6 +120,7 @@ backlog) e o commit correspondente quando fechado.
 | R3-03 | `e068deb` | cargo test gitlab 13 + azure 27, cargo test 804, fmt, clippy |
 | R2-03 | `3b55295` | cargo test harness 77, fmt, clippy |
 | R3-02 | `dda1b46` | cargo test gitlab 16, cargo test 807, fmt, clippy |
+| F2-07 | `64bd9b4` | 17 testes focados, sessions/ui 612, eslint, boundaries |
 
 ## Fila P2 confirmada
 
